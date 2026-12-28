@@ -191,7 +191,10 @@ async function sendEmailOtp(email, otp) {
       }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!r.ok) throw new Error(`Brevo HTTP ${r.status}`);
+    if (!r.ok) {
+      const errText = await r.text().catch(() => '');
+      throw new Error(`Brevo HTTP ${r.status}${errText ? ': ' + errText : ''}`);
+    }
     return 'Brevo';
   }
 
@@ -210,7 +213,16 @@ async function sendEmailOtp(email, otp) {
       }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!r.ok) throw new Error(`Resend HTTP ${r.status}`);
+    if (!r.ok) {
+      let msg = `Resend HTTP ${r.status}`;
+      try {
+        const j = await r.json();
+        if (j?.message) msg = `Resend: ${j.message}`;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
     return 'Resend';
   }
   return null;
