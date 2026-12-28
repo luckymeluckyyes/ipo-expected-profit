@@ -3,6 +3,32 @@ const cheerio = require('cheerio');
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+async function fetchWithRetry(url, timeoutMs = 25000, retries = 1) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Cache-Control': 'no-cache',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return await res.text();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 function cleanText(str) {
   return (str || '').replace(/\s+/g, ' ').trim();
 }
@@ -233,12 +259,7 @@ function parseDrhpPipeline($, table) {
 
 async function fetchGmpOnIpoSupplement() {
   try {
-    const res = await fetch('https://gmponipo.com/', {
-      headers: { 'User-Agent': USER_AGENT, 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return new Map();
-    const html = await res.text();
+    const html = await fetchWithRetry('https://gmponipo.com/', 15000, 1);
     const $ = cheerio.load(html);
     const map = new Map();
     $('table')
@@ -272,12 +293,7 @@ async function fetchGmpOnIpoSupplement() {
 
 async function fetchInvestorGainSubscription() {
   try {
-    const res = await fetch('https://www.investorgain.com/report/ipo-subscription-live/333/', {
-      headers: { 'User-Agent': USER_AGENT, 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) return new Map();
-    const html = await res.text();
+    const html = await fetchWithRetry('https://www.investorgain.com/report/ipo-subscription-live/333/', 20000, 1);
     const $ = cheerio.load(html);
     const map = new Map();
 
@@ -345,19 +361,12 @@ async function fetchInvestorGainSubscription() {
 }
 
 async function fetchIpoData() {
-  const [primaryRes, supplementMap, igSubMap] = await Promise.all([
-    fetch('https://ipomaster.net/', {
-      headers: { 'User-Agent': USER_AGENT, 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(12000),
-    }),
+  const [html, supplementMap, igSubMap] = await Promise.all([
+    fetchWithRetry('https://ipomaster.net/', 25000, 1),
     fetchGmpOnIpoSupplement(),
     fetchInvestorGainSubscription(),
   ]);
 
-  if (!primaryRes.ok) {
-    throw new Error(`Upstream returned HTTP ${primaryRes.status}`);
-  }
-  const html = await primaryRes.text();
   const $ = cheerio.load(html);
   const tables = $('table').toArray();
 
@@ -459,15 +468,7 @@ async function fetchIpoDetails(detailUrl) {
     throw new Error('Invalid IPO detail URL');
   }
 
-  const res = await fetch(detailUrl, {
-    headers: { 'User-Agent': USER_AGENT, 'Cache-Control': 'no-cache' },
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!res.ok) {
-    throw new Error(`Detail page returned HTTP ${res.status}`);
-  }
-
-  const html = await res.text();
+  const html = await fetchWithRetry(detailUrl, 25000, 1);
   const $ = cheerio.load(html);
 
   const parseTableRows = (table) => {

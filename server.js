@@ -5,6 +5,7 @@ const { fetchIpoData, fetchIpoDetails } = require('./scraper');
 function createApp() {
   const app = express();
   let lastKnownData = null;
+  const detailsCache = new Map();
 
   app.use(express.static(path.join(__dirname, 'public')));
 
@@ -38,8 +39,15 @@ function createApp() {
     }
     try {
       const details = await fetchIpoDetails(detailUrl);
+      detailsCache.set(detailUrl, details);
       return res.json(details);
     } catch (err) {
+      if (detailsCache.has(detailUrl)) {
+        return res.json({
+          ...detailsCache.get(detailUrl),
+          stale: true,
+        });
+      }
       return res.status(502).json({
         error: 'Unable to fetch company details & fundamentals.',
         details: err.message,

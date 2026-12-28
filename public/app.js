@@ -568,9 +568,16 @@ async function openIpoModal(ipo) {
   els.modalCalculatorBox.classList.add('hidden');
   els.modalDynamicContent.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Loading company fundamentals &amp; financials...</p></div>`;
 
+  await loadSelectedIpoDetails(ipo.detailUrl);
+}
+
+async function loadSelectedIpoDetails(detailUrl) {
   try {
-    const res = await fetch(`/api/ipo-details?url=${encodeURIComponent(ipo.detailUrl)}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error('Details unavailable');
+    const res = await fetch(`/api/ipo-details?url=${encodeURIComponent(detailUrl)}&_t=${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.selectedDetails = await res.json();
   } catch (err) {
     state.selectedDetails = { error: err.message };
@@ -602,7 +609,18 @@ function renderModalTab() {
     return;
   }
   if (d.error) {
-    els.modalDynamicContent.innerHTML = `<p class="detail-text">Could not load company fundamentals (${escapeHtml(d.error)}).</p>`;
+    els.modalDynamicContent.innerHTML = `
+      <div class="empty-state">
+        <p style="margin-bottom: 12px;">Could not load company fundamentals (${escapeHtml(d.error)}).</p>
+        <button class="btn btn-primary" id="retryDetailsBtn" type="button">↻ Retry Now</button>
+      </div>
+    `;
+    document.getElementById('retryDetailsBtn')?.addEventListener('click', () => {
+      if (state.selectedIpo?.detailUrl) {
+        els.modalDynamicContent.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Retrying company fundamentals...</p></div>`;
+        loadSelectedIpoDetails(state.selectedIpo.detailUrl);
+      }
+    });
     return;
   }
 
