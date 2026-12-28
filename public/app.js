@@ -1,0 +1,767 @@
+const AUTO_REFRESH_SECONDS = 30;
+
+const state = {
+  data: null,
+  activeTab: 'company', // 'company' | 'gmp' | 'subscription'
+  boardFilter: 'all', // 'all' | 'Mainboard' | 'SME'
+  search: '',
+  statusFilter: 'all',
+  sortBy: 'gmpPctDesc',
+  selectedIpo: null,
+  selectedDetails: null,
+  activeModalTab: 'overview',
+  countdown: AUTO_REFRESH_SECONDS,
+};
+
+const els = {
+  lastUpdatedText: document.getElementById('lastUpdatedText'),
+  refreshBtn: document.getElementById('refreshBtn'),
+  refreshIcon: document.getElementById('refreshIcon'),
+  themeToggle: document.getElementById('themeToggle'),
+  kpiTotal: document.getElementById('kpiTotal'),
+  kpiBreakdown: document.getElementById('kpiBreakdown'),
+  kpiTopGmp: document.getElementById('kpiTopGmp'),
+  kpiTopName: document.getElementById('kpiTopName'),
+  kpiTopSub: document.getElementById('kpiTopSub'),
+  kpiTopSubName: document.getElementById('kpiTopSubName'),
+  kpiOpenCount: document.getElementById('kpiOpenCount'),
+  countCompany: document.getElementById('countCompany'),
+  countGmp: document.getElementById('countGmp'),
+  countSub: document.getElementById('countSub'),
+  boardFilter: document.getElementById('boardFilter'),
+  searchInput: document.getElementById('searchInput'),
+  statusFilter: document.getElementById('statusFilter'),
+  sortSelect: document.getElementById('sortSelect'),
+  alertBanner: document.getElementById('alertBanner'),
+  tableContainer: document.getElementById('tableContainer'),
+  ipoModal: document.getElementById('ipoModal'),
+  modalCloseBtn: document.getElementById('modalCloseBtn'),
+  modalBoardBadge: document.getElementById('modalBoardBadge'),
+  modalTitle: document.getElementById('modalTitle'),
+  modalDates: document.getElementById('modalDates'),
+  modalPrice: document.getElementById('modalPrice'),
+  modalGmp: document.getElementById('modalGmp'),
+  modalEstListing: document.getElementById('modalEstListing'),
+  modalSub: document.getElementById('modalSub'),
+  modalSize: document.getElementById('modalSize'),
+  modalLot: document.getElementById('modalLot'),
+  modalDynamicContent: document.getElementById('modalDynamicContent'),
+  modalCalculatorBox: document.getElementById('modalCalculatorBox'),
+  lotCountInput: document.getElementById('lotCountInput'),
+  lotMinusBtn: document.getElementById('lotMinusBtn'),
+  lotPlusBtn: document.getElementById('lotPlusBtn'),
+  calcSharesText: document.getElementById('calcSharesText'),
+  calcInvestment: document.getElementById('calcInvestment'),
+  calcListingVal: document.getElementById('calcListingVal'),
+  calcProfit: document.getElementById('calcProfit'),
+};
+
+function formatINR(num) {
+  if (num === null || num === undefined || Number.isNaN(num)) return '—';
+  const sign = num < 0 ? '-' : '';
+  return sign + '₹' + Math.abs(Math.round(num)).toLocaleString('en-IN');
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getGmpClass(pct) {
+  if (pct >= 30) return 'gmp-hot';
+  if (pct > 0) return 'gmp-pos';
+  if (pct < 0) return 'gmp-neg';
+  return 'gmp-flat';
+}
+
+function getStatusPillClass(cat) {
+  if (cat === 'open') return 'pill-open';
+  if (cat === 'upcoming') return 'pill-upcoming';
+  return 'pill-closed';
+}
+
+function getSubPillClass(sub) {
+  if (sub === null || sub === undefined) return 'gmp-flat';
+  if (sub >= 10) return 'gmp-hot';
+  if (sub >= 1) return 'gmp-pos';
+  return 'gmp-flat';
+}
+
+function parseMetricNum(str) {
+  if (!str) return null;
+  const m = String(str).replace(/,/g, '').match(/[+-]?\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : null;
+}
+
+function computeVerdict(ipo, details = null) {
+  const gmpPct = ipo.gmpPercent || 0;
+  const sub = ipo.subscription;
+  const pe = parseMetricNum(ipo.subBreakdown?.pe);
+  const reasons = [];
+
+  // Extract fundamentals if details are loaded
+  let roe = null;
+  let roce = null;
+  let debtEq = null;
+  let patGrowing = null;
+
+  if (details && !details.error) {
+    if (details.kpis?.rows) {
+      for (const row of details.kpis.rows) {
+        const label = (row[0] || '').toLowerCase();
+        const val = parseMetricNum(row[2] || row[1]); // Latest full FY or latest period
+        if (label.includes('roe') && val !== null) roe = val;
+        if (label.includes('roce') && val !== null) roce = val;
+        if (label.includes('debt') && val !== null) debtEq = val;
+      }
+    }
+    if (details.financials?.rows) {
+      const patRow = details.financials.rows.find((r) => (r[0] || '').toLowerCase().includes('profit after tax'));
+      if (patRow && patRow.length >= 4) {
+        const latestFy = parseMetricNum(patRow[2]);
+        const prevFy = parseMetricNum(patRow[3]);
+        if (latestFy !== null && prevFy !== null) {
+          patGrowing = latestFy > prevFy;
+        }
+      }
+    }
+  }
+
+  // Apply Decision
+  let applyLabel = 'Neutral / Risky';
+  let verdictClass = 'verdict-neutral';
+
+  if (gmpPct >= 25 || (gmpPct >= 15 && sub !== null && sub >= 5)) {
+    applyLabel = 'Strong Apply';
+    verdictClass = 'verdict-apply';
+  } else if (gmpPct >= 10 || (gmpPct > 0 && sub !== null && sub >= 3)) {
+    applyLabel = 'Apply';
+    verdictClass = 'verdict-apply';
+  } else if (gmpPct < 0 || (gmpPct === 0 && (sub === null || sub < 1.5))) {
+    applyLabel = 'Avoid';
+    verdictClass = 'verdict-avoid';
+  }
+
+  // Build Reasons
+  if (gmpPct >= 25) {
+    reasons.push(`Strong GMP of +${gmpPct}% (+₹${ipo.gmpAmount}) signals high listing gain potential.`);
+  } else if (gmpPct > 0) {
+    reasons.push(`Positive GMP of +${gmpPct}% (+₹${ipo.gmpAmount}) shows moderate demand.`);
+  } else if (gmpPct < 0) {
+    reasons.push(`Negative GMP (${gmpPct}%) indicates possible listing discount.`);
+  } else {
+    reasons.push(`Flat GMP (0%) — limited grey market interest right now.`);
+  }
+
+  if (sub !== null) {
+    if (sub >= 10) reasons.push(`Heavy subscription (${sub}x) confirms strong institutional & retail demand.`);
+    else if (sub >= 1) reasons.push(`Issue is subscribed ${sub}x.`);
+    else reasons.push(`Subscription is currently ${sub}x (still building).`);
+  }
+
+  if (roe !== null) {
+    reasons.push(`ROE is ${roe}%${roe >= 15 ? ' (healthy return on equity)' : ' (moderate return on equity)'}.`);
+  }
+  if (debtEq !== null) {
+    reasons.push(`Debt/Equity is ${debtEq}${debtEq <= 0.5 ? ' (low debt)' : debtEq > 1 ? ' (high leverage)' : ''}.`);
+  }
+  if (patGrowing === true) {
+    reasons.push(`Profit After Tax (PAT) is growing YoY.`);
+  } else if (patGrowing === false) {
+    reasons.push(`PAT declined in the latest full financial year.`);
+  }
+  if (pe !== null) {
+    reasons.push(`Valuation P/E is ${pe}x${pe > 40 ? ' (expensive)' : pe <= 25 ? ' (attractively priced)' : ' (fairly valued)'}.`);
+  }
+
+  // Post-Allotment Hold vs Sell Strategy
+  let postAction = 'Skip Issue';
+  if (verdictClass === 'verdict-avoid') {
+    postAction = 'Skip Issue';
+  } else {
+    const strongFundamentals =
+      (roe !== null && roe >= 15) ||
+      (roce !== null && roce >= 15) ||
+      patGrowing === true ||
+      (pe !== null && pe <= 28);
+
+    if (strongFundamentals && (pe === null || pe <= 35)) {
+      postAction = gmpPct >= 30 ? 'Book 50% & Hold' : 'Hold Long Term';
+    } else if (gmpPct >= 20) {
+      postAction = strongFundamentals ? 'Book 50% & Hold' : 'Sell on Listing';
+    } else if (verdictClass === 'verdict-apply') {
+      postAction = 'Sell on Listing';
+    } else {
+      postAction = 'Watch & Exit Early';
+    }
+  }
+
+  return { applyLabel, postAction, verdictClass, reasons };
+}
+
+function getFilteredList() {
+  let list = [...(state.data?.ipos || [])];
+
+  if (state.boardFilter !== 'all') {
+    list = list.filter((i) => i.board === state.boardFilter);
+  }
+
+  if (state.statusFilter !== 'all') {
+    list = list.filter((i) => i.statusCategory === state.statusFilter);
+  }
+
+  if (state.search.trim()) {
+    const q = state.search.trim().toLowerCase();
+    list = list.filter(
+      (i) =>
+        i.name.toLowerCase().includes(q) ||
+        (i.exchange && i.exchange.toLowerCase().includes(q)) ||
+        (i.status && i.status.toLowerCase().includes(q))
+    );
+  }
+
+  const effectiveSort =
+    state.activeTab === 'subscription' && state.sortBy === 'gmpPctDesc' ? 'subDesc' : state.sortBy;
+
+  list.sort((a, b) => {
+    switch (effectiveSort) {
+      case 'gmpAmtDesc':
+        return b.gmpAmount - a.gmpAmount;
+      case 'subDesc':
+        return (b.subscription ?? -1) - (a.subscription ?? -1);
+      case 'sizeDesc':
+        return (b.sizeCr ?? -1) - (a.sizeCr ?? -1);
+      case 'nameAsc':
+        return a.name.localeCompare(b.name);
+      case 'gmpPctDesc':
+      default:
+        return b.gmpPercent - a.gmpPercent;
+    }
+  });
+
+  return list;
+}
+
+async function loadIpos() {
+  els.refreshIcon.classList.add('spin');
+  els.refreshBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/ipos?_t=${Date.now()}`, { cache: 'no-store' });
+    const json = await res.json();
+
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to load live IPO data');
+    }
+
+    state.data = json;
+    state.countdown = AUTO_REFRESH_SECONDS;
+
+    if (json.warning) {
+      els.alertBanner.textContent = json.warning;
+      els.alertBanner.classList.remove('hidden');
+    } else {
+      els.alertBanner.classList.add('hidden');
+    }
+
+    updateLiveBadge();
+    updateSummaryAndCounts();
+    renderView();
+  } catch (err) {
+    els.alertBanner.textContent = 'Live sync error: ' + err.message;
+    els.alertBanner.classList.remove('hidden');
+    if (!state.data) {
+      els.tableContainer.innerHTML = `<div class="empty-state"><p>Could not load live IPO data. Click <strong>Refresh Now</strong> to retry.</p></div>`;
+    }
+  } finally {
+    els.refreshIcon.classList.remove('spin');
+    els.refreshBtn.disabled = false;
+  }
+}
+
+function updateLiveBadge() {
+  if (!state.data) return;
+  const syncedTime = new Date(state.data.fetchedAt).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  els.lastUpdatedText.textContent = `LIVE · ${syncedTime} (${state.countdown}s)`;
+}
+
+function updateSummaryAndCounts() {
+  const allIpos = state.data?.ipos || [];
+  const filteredByBoard =
+    state.boardFilter === 'all' ? allIpos : allIpos.filter((i) => i.board === state.boardFilter);
+
+  const mbCount = allIpos.filter((i) => i.board === 'Mainboard').length;
+  const smeCount = allIpos.filter((i) => i.board === 'SME').length;
+  const openCount = filteredByBoard.filter((i) => i.statusCategory === 'open').length;
+
+  els.countCompany.textContent = filteredByBoard.length;
+  els.countGmp.textContent = filteredByBoard.length;
+  els.countSub.textContent = filteredByBoard.length;
+
+  els.kpiTotal.textContent = filteredByBoard.length;
+  els.kpiBreakdown.textContent = `${mbCount} Mainboard · ${smeCount} SME`;
+  els.kpiOpenCount.textContent = openCount;
+
+  const topGmp = [...filteredByBoard].sort((a, b) => b.gmpPercent - a.gmpPercent)[0];
+  if (topGmp) {
+    els.kpiTopGmp.textContent = `${topGmp.gmpAmount >= 0 ? '+' : ''}₹${topGmp.gmpAmount} (${topGmp.gmpPercent}%)`;
+    els.kpiTopName.textContent = topGmp.name;
+  } else {
+    els.kpiTopGmp.textContent = '—';
+    els.kpiTopName.textContent = 'No IPOs';
+  }
+
+  const topSub = [...filteredByBoard]
+    .filter((i) => i.subscription !== null)
+    .sort((a, b) => b.subscription - a.subscription)[0];
+  if (topSub) {
+    els.kpiTopSub.textContent = `${topSub.subscription}x`;
+    els.kpiTopSubName.textContent = topSub.name;
+  } else {
+    els.kpiTopSub.textContent = '—';
+    els.kpiTopSubName.textContent = 'Awaiting bids';
+  }
+}
+
+function renderView() {
+  if (!state.data) return;
+  const list = getFilteredList();
+  updateSummaryAndCounts();
+
+  if (list.length === 0) {
+    els.tableContainer.innerHTML = `<div class="empty-state"><p>No IPOs match your selected filters.</p></div>`;
+    return;
+  }
+
+  if (state.activeTab === 'company') {
+    renderCompanyDetailsTab(list);
+  } else if (state.activeTab === 'gmp') {
+    renderGmpTab(list);
+  } else {
+    renderSubscriptionTab(list);
+  }
+
+  els.tableContainer.querySelectorAll('tr[data-ipo-id]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const ipo = state.data.ipos.find((i) => i.id === row.dataset.ipoId);
+      if (ipo) openIpoModal(ipo);
+    });
+  });
+}
+
+function renderCompanyCell(ipo) {
+  const fire = ipo.gmpPercent >= 30 ? '🔥 ' : '';
+  return `
+    <td>
+      <span class="ipo-title">${fire}${escapeHtml(ipo.name)}</span>
+      <div class="ipo-badges">
+        <span class="pill ${ipo.board === 'SME' ? 'pill-sme' : 'pill-mb'}">${escapeHtml(ipo.board)} · ${escapeHtml(ipo.exchange || ipo.board)}</span>
+        <span class="pill ${getStatusPillClass(ipo.statusCategory)}">${escapeHtml(ipo.status)}</span>
+      </div>
+    </td>
+  `;
+}
+
+function renderVerdictCell(ipo) {
+  const v = computeVerdict(ipo);
+  return `
+    <td>
+      <div class="verdict-chip ${v.verdictClass}">
+        <span>${escapeHtml(v.applyLabel)}</span>
+        <span class="verdict-action">${escapeHtml(v.postAction)}</span>
+      </div>
+    </td>
+  `;
+}
+
+function renderCompanyDetailsTab(list) {
+  const rowsHtml = list
+    .map(
+      (ipo) => `
+      <tr class="clickable-row" data-ipo-id="${escapeHtml(ipo.id)}">
+        ${renderCompanyCell(ipo)}
+        <td class="mono">${escapeHtml(ipo.priceBand)}</td>
+        <td class="mono">${ipo.lotSize ? ipo.lotSize.toLocaleString('en-IN') + ' shares' : '—'}</td>
+        <td class="mono">${ipo.minInvestment ? formatINR(ipo.minInvestment) : '—'}</td>
+        <td class="mono">${escapeHtml(ipo.sizeText)}</td>
+        <td>${escapeHtml(ipo.dates)}</td>
+        ${renderVerdictCell(ipo)}
+      </tr>
+    `
+    )
+    .join('');
+
+  els.tableContainer.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Company Name &amp; Status</th>
+          <th>Price Band</th>
+          <th>Lot Size</th>
+          <th>Min. Investment</th>
+          <th>Issue Size</th>
+          <th>Open → Close Dates</th>
+          <th>Verdict (Apply / Action)</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+}
+
+function renderGmpTab(list) {
+  const rowsHtml = list
+    .map((ipo) => {
+      const gmpSign = ipo.gmpAmount > 0 ? '+' : '';
+      const pctSign = ipo.gmpPercent > 0 ? '+' : '';
+      const gmpLabel = `${gmpSign}₹${ipo.gmpAmount}`;
+      const pctLabel = `${pctSign}${ipo.gmpPercent}%`;
+      const gmpClass = getGmpClass(ipo.gmpPercent);
+      const estProfit =
+        ipo.estGainPerLot !== null && ipo.estGainPerLot !== undefined
+          ? `${ipo.estGainPerLot > 0 ? '+' : ''}${formatINR(ipo.estGainPerLot)}`
+          : '—';
+
+      return `
+        <tr class="clickable-row" data-ipo-id="${escapeHtml(ipo.id)}">
+          ${renderCompanyCell(ipo)}
+          <td class="mono">${ipo.upperPrice ? formatINR(ipo.upperPrice) : escapeHtml(ipo.priceBand)}</td>
+          <td>
+            <div class="gmp-chip ${gmpClass}">
+              <span>${gmpLabel}</span>
+              <span class="gmp-sub">${pctLabel}</span>
+            </div>
+          </td>
+          <td class="mono">${ipo.estListing ? formatINR(ipo.estListing) : '—'}</td>
+          <td class="mono ${ipo.estGainPerLot > 0 ? 'profit-val' : ''}">
+            ${estProfit}
+            <span class="sub-text">${ipo.lotSize ? ipo.lotSize.toLocaleString('en-IN') + ' shares/lot' : ''}</span>
+          </td>
+          <td>${escapeHtml(ipo.dates)}</td>
+          ${renderVerdictCell(ipo)}
+        </tr>
+      `;
+    })
+    .join('');
+
+  els.tableContainer.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Company Name &amp; Status</th>
+          <th>Issue Price</th>
+          <th>Live GMP (₹ / %)</th>
+          <th>Est. Listing Price</th>
+          <th>Est. Profit / Lot</th>
+          <th>Open → Close</th>
+          <th>Verdict (Apply / Action)</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+}
+
+function formatSubX(val) {
+  if (val === null || val === undefined || Number.isNaN(val)) return '—';
+  return `${val}x`;
+}
+
+function renderSubscriptionTab(list) {
+  const rowsHtml = list
+    .map((ipo) => {
+      const sb = ipo.subBreakdown || {};
+      const subClass = getSubPillClass(ipo.subscription);
+      const totalVal = ipo.subscription !== null ? `${ipo.subscription}x` : ipo.subscriptionText || '—';
+      const updatedLabel = sb.updatedAt ? sb.updatedAt : ipo.demand || 'Live';
+      const hniSubDetail =
+        sb.shni !== null && sb.shni !== undefined && sb.bhni !== null && sb.bhni !== undefined
+          ? `sHNI ${sb.shni}x · bHNI ${sb.bhni}x`
+          : 'NII / HNI';
+
+      return `
+        <tr class="clickable-row" data-ipo-id="${escapeHtml(ipo.id)}">
+          ${renderCompanyCell(ipo)}
+          <td>
+            <div class="gmp-chip ${subClass}">
+              <span>${escapeHtml(totalVal)}</span>
+              <span class="gmp-sub">${escapeHtml(updatedLabel)}</span>
+            </div>
+          </td>
+          <td class="mono">${formatSubX(sb.qib)}</td>
+          <td class="mono">
+            ${formatSubX(sb.nii)}
+            <span class="sub-text">${escapeHtml(hniSubDetail)}</span>
+          </td>
+          <td class="mono">${formatSubX(sb.rii)}</td>
+          <td class="mono">
+            ${escapeHtml(ipo.sizeText)}
+            ${sb.anchor ? `<span class="sub-text">Anchor: ${escapeHtml(sb.anchor)}</span>` : ''}
+          </td>
+          <td>${escapeHtml(ipo.dates)}</td>
+          ${renderVerdictCell(ipo)}
+        </tr>
+      `;
+    })
+    .join('');
+
+  els.tableContainer.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Company Name &amp; Status</th>
+          <th>Total</th>
+          <th>QIB</th>
+          <th>HNI (NII)</th>
+          <th>Retail (RII)</th>
+          <th>Issue Size</th>
+          <th>Open → Close</th>
+          <th>Verdict (Apply / Action)</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+}
+
+async function openIpoModal(ipo) {
+  state.selectedIpo = ipo;
+  state.selectedDetails = null;
+  state.activeModalTab = 'overview';
+
+  document.querySelectorAll('.modal-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.modalTab === 'overview');
+  });
+
+  els.modalBoardBadge.textContent = `${ipo.board} · ${ipo.exchange || ipo.board}`;
+  els.modalBoardBadge.className = `pill ${ipo.board === 'SME' ? 'pill-sme' : 'pill-mb'}`;
+  els.modalTitle.textContent = ipo.name;
+  els.modalDates.textContent = `${ipo.dates} · ${ipo.status}`;
+  els.modalPrice.textContent = ipo.priceBand || '—';
+  els.modalGmp.textContent = `${ipo.gmpAmount > 0 ? '+' : ''}₹${ipo.gmpAmount} (${ipo.gmpPercent > 0 ? '+' : ''}${ipo.gmpPercent}%)`;
+  els.modalEstListing.textContent = ipo.estListing ? formatINR(ipo.estListing) : '—';
+  const sb = ipo.subBreakdown;
+  if (sb && (sb.qib !== null || sb.nii !== null || sb.rii !== null)) {
+    els.modalSub.textContent = `${ipo.subscriptionText || '—'} (QIB ${formatSubX(sb.qib)} · HNI ${formatSubX(sb.nii)} · Retail ${formatSubX(sb.rii)})`;
+  } else {
+    els.modalSub.textContent = ipo.subscriptionText || '—';
+  }
+  els.modalSize.textContent = ipo.sizeText || '—';
+  els.modalLot.textContent = ipo.lotSize ? `${ipo.lotSize.toLocaleString('en-IN')} shares` : '—';
+
+  els.lotCountInput.value = 1;
+  updateCalculator();
+  els.ipoModal.classList.remove('hidden');
+
+  if (!ipo.detailUrl) {
+    renderModalTab();
+    return;
+  }
+
+  els.modalCalculatorBox.classList.add('hidden');
+  els.modalDynamicContent.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Loading company fundamentals &amp; financials...</p></div>`;
+
+  try {
+    const res = await fetch(`/api/ipo-details?url=${encodeURIComponent(ipo.detailUrl)}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('Details unavailable');
+    state.selectedDetails = await res.json();
+  } catch (err) {
+    state.selectedDetails = { error: err.message };
+  }
+  renderModalTab();
+}
+
+function renderMiniTable(tableData) {
+  if (!tableData || !tableData.headers || !tableData.rows.length) return '';
+  const ths = tableData.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+  const trs = tableData.rows
+    .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+    .join('');
+  return `<div class="table-responsive"><table class="mini-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+}
+
+function renderModalTab() {
+  const tab = state.activeModalTab;
+  if (tab === 'calculator') {
+    els.modalDynamicContent.innerHTML = '';
+    els.modalCalculatorBox.classList.remove('hidden');
+    return;
+  }
+
+  els.modalCalculatorBox.classList.add('hidden');
+  const d = state.selectedDetails;
+  if (!d) {
+    els.modalDynamicContent.innerHTML = `<p class="detail-text">Detailed company profile is not available for this issue yet. Use the Lot Calculator tab to estimate gains.</p>`;
+    return;
+  }
+  if (d.error) {
+    els.modalDynamicContent.innerHTML = `<p class="detail-text">Could not load company fundamentals (${escapeHtml(d.error)}).</p>`;
+    return;
+  }
+
+  if (tab === 'overview') {
+    const v = computeVerdict(state.selectedIpo, d);
+    const verdictHtml = `
+      <div class="verdict-banner ${v.verdictClass}">
+        <div class="verdict-banner-head">
+          <strong>📌 Verdict: ${escapeHtml(v.applyLabel)}</strong>
+          <span class="pill ${v.verdictClass}">After Allotment: ${escapeHtml(v.postAction)}</span>
+        </div>
+        <ul class="verdict-reasons">
+          ${v.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+    const aboutHtml = d.about?.length
+      ? `<div class="detail-section"><h4>About Company</h4>${d.about.map((p) => `<p class="detail-text">${escapeHtml(p)}</p>`).join('')}</div>`
+      : '';
+    const valHtml = d.valuation?.length
+      ? `<div class="detail-section"><h4>Valuation &amp; Shareholding</h4><div class="kv-grid">${d.valuation
+          .map((v) => `<div class="kv-item"><span>${escapeHtml(v.label)}</span><strong>${escapeHtml(v.value)}</strong></div>`)
+          .join('')}</div></div>`
+      : '';
+    const gmpHtml = d.gmpRange?.length
+      ? `<div class="detail-section"><h4>GMP Trend Range</h4><div class="kv-grid">${d.gmpRange
+          .map((g) => `<div class="kv-item"><span>${escapeHtml(g.label)}</span><strong>${escapeHtml(g.value)}</strong></div>`)
+          .join('')}</div></div>`
+      : '';
+    els.modalDynamicContent.innerHTML = verdictHtml + aboutHtml + valHtml + gmpHtml;
+  } else if (tab === 'financials') {
+    const finHtml = d.financials
+      ? `<div class="detail-section"><h4>Company Financials (₹ Cr)</h4>${renderMiniTable(d.financials)}</div>`
+      : '';
+    const kpiHtml = d.kpis
+      ? `<div class="detail-section"><h4>Key Fundamentals &amp; Ratios (KPIs)</h4>${renderMiniTable(d.kpis)}</div>`
+      : '';
+    els.modalDynamicContent.innerHTML = finHtml + kpiHtml || `<p class="detail-text">Financials &amp; KPIs not published yet.</p>`;
+  } else if (tab === 'peers') {
+    const peerHtml = d.peers
+      ? `<div class="detail-section"><h4>Peer Comparison</h4>${renderMiniTable(d.peers)}</div>`
+      : '';
+    const objHtml = d.objectives
+      ? `<div class="detail-section"><h4>Objects of the Issue</h4>${renderMiniTable(d.objectives)}</div>`
+      : '';
+    const lotHtml = d.lotMatrix
+      ? `<div class="detail-section"><h4>Lot Size &amp; Application Limits</h4>${renderMiniTable(d.lotMatrix)}</div>`
+      : '';
+    const metaHtml =
+      d.registrar || d.leadManagers?.length
+        ? `<div class="detail-section"><h4>Registrar &amp; Lead Managers</h4>${
+            d.registrar ? `<p class="detail-text"><strong>Registrar:</strong> ${escapeHtml(d.registrar)}</p>` : ''
+          }${
+            d.leadManagers?.length
+              ? `<p class="detail-text"><strong>Lead Managers:</strong> ${escapeHtml(d.leadManagers.join(', '))}</p>`
+              : ''
+          }</div>`
+        : '';
+    els.modalDynamicContent.innerHTML = peerHtml + objHtml + lotHtml + metaHtml || `<p class="detail-text">Peer &amp; objective data not available.</p>`;
+  }
+}
+
+document.querySelectorAll('.modal-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.modal-tab').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.activeModalTab = btn.dataset.modalTab;
+    renderModalTab();
+  });
+});
+
+function updateCalculator() {
+  const ipo = state.selectedIpo;
+  if (!ipo) return;
+  const lots = Math.max(1, Math.min(50, parseInt(els.lotCountInput.value, 10) || 1));
+  els.lotCountInput.value = lots;
+
+  const shares = (ipo.lotSize || 0) * lots;
+  const price = ipo.upperPrice || 0;
+  const investment = shares * price;
+  const profit = shares * (ipo.gmpAmount || 0);
+  const listingVal = investment + profit;
+
+  els.calcSharesText.textContent = `${shares.toLocaleString('en-IN')} shares`;
+  els.calcInvestment.textContent = investment ? formatINR(investment) : '—';
+  els.calcListingVal.textContent = listingVal ? formatINR(listingVal) : '—';
+  els.calcProfit.textContent = `${profit > 0 ? '+' : ''}${formatINR(profit)}`;
+  els.calcProfit.style.color = profit > 0 ? 'var(--green)' : profit < 0 ? 'var(--red)' : 'var(--text)';
+}
+
+// Event Listeners
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    });
+    btn.classList.add('active');
+    btn.setAttribute('aria-selected', 'true');
+    state.activeTab = btn.dataset.tab;
+    renderView();
+  });
+});
+
+els.boardFilter.addEventListener('change', (e) => {
+  state.boardFilter = e.target.value;
+  renderView();
+});
+
+els.searchInput.addEventListener('input', (e) => {
+  state.search = e.target.value;
+  renderView();
+});
+
+els.statusFilter.addEventListener('change', (e) => {
+  state.statusFilter = e.target.value;
+  renderView();
+});
+
+els.sortSelect.addEventListener('change', (e) => {
+  state.sortBy = e.target.value;
+  renderView();
+});
+
+els.refreshBtn.addEventListener('click', () => loadIpos());
+
+els.themeToggle.addEventListener('click', () => {
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  els.themeToggle.textContent = next === 'dark' ? '☀️' : '🌙';
+});
+
+els.modalCloseBtn.addEventListener('click', () => els.ipoModal.classList.add('hidden'));
+els.ipoModal.addEventListener('click', (e) => {
+  if (e.target === els.ipoModal) els.ipoModal.classList.add('hidden');
+});
+
+els.lotMinusBtn.addEventListener('click', () => {
+  els.lotCountInput.value = Math.max(1, (parseInt(els.lotCountInput.value, 10) || 1) - 1);
+  updateCalculator();
+});
+
+els.lotPlusBtn.addEventListener('click', () => {
+  els.lotCountInput.value = Math.min(50, (parseInt(els.lotCountInput.value, 10) || 1) + 1);
+  updateCalculator();
+});
+
+els.lotCountInput.addEventListener('input', updateCalculator);
+
+// Auto-refresh every 30s for always-live GMP & Subscription
+setInterval(() => {
+  state.countdown -= 1;
+  if (state.countdown <= 0) {
+    loadIpos();
+  } else {
+    updateLiveBadge();
+  }
+}, 1000);
+
+// Initial Live Load
+loadIpos();

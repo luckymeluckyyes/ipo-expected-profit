@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPO GMP Live — Live GMP &amp; Subscription Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">₹</div>
+        <div>
+          <h1>IPO GMP Live</h1>
+          <p class="brand-sub">Real-Time Mainboard &amp; SME GMP + Subscription</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-pill" id="lastUpdatedBadge" title="Auto-refreshes every 30 seconds">
+          <span class="pulse-dot"></span>
+          <span id="lastUpdatedText">LIVE · Syncing...</span>
+        </div>
+        <button class="btn btn-primary" id="refreshBtn" type="button">
+          <span class="btn-icon" id="refreshIcon">↻</span>
+          <span>Refresh Now</span>
+        </button>
+        <button class="btn btn-ghost" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle Dark/Light mode">
+          ☀️
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Summary KPI Cards -->
+    <section class="kpi-grid" aria-label="IPO Market Summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Live IPOs</span>
+        <strong class="kpi-value" id="kpiTotal">—</strong>
+        <span class="kpi-meta" id="kpiBreakdown">Mainboard + SME</span>
+      </article>
+      <article class="kpi-card kpi-highlight">
+        <span class="kpi-label">🔥 Top Live GMP</span>
+        <strong class="kpi-value" id="kpiTopGmp">—</strong>
+        <span class="kpi-meta" id="kpiTopName">Loading...</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Highest Subscription</span>
+        <strong class="kpi-value" id="kpiTopSub">—</strong>
+        <span class="kpi-meta" id="kpiTopSubName">Loading...</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Open for Bidding</span>
+        <strong class="kpi-value" id="kpiOpenCount">—</strong>
+        <span class="kpi-meta">Live auto-sync every 30s</span>
+      </article>
+    </section>
+
+    <!-- 3 Tabs + Board Dropdown & Filters -->
+    <section class="controls-bar">
+      <div class="tabs-and-board">
+        <div class="tabs" role="tablist" aria-label="IPO Views">
+          <button class="tab active" data-tab="company" role="tab" aria-selected="true">
+            🏢 Company Details <span class="tab-count" id="countCompany">0</span>
+          </button>
+          <button class="tab" data-tab="gmp" role="tab" aria-selected="false">
+            📈 GMP <span class="tab-count" id="countGmp">0</span>
+          </button>
+          <button class="tab" data-tab="subscription" role="tab" aria-selected="false">
+            📊 Subscription <span class="tab-count" id="countSub">0</span>
+          </button>
+        </div>
+
+        <div class="board-select-wrap">
+          <label for="boardFilter">Category:</label>
+          <select id="boardFilter" aria-label="Select Mainboard or SME">
+            <option value="all">All (Mainboard + SME)</option>
+            <option value="Mainboard">Mainboard Only</option>
+            <option value="SME">SME Only</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filters-row" id="activeFiltersRow">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="searchInput" placeholder="Search company name (e.g. Carlsberg, Anjali...)" autocomplete="off" />
+        </div>
+
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="all">All Status</option>
+          <option value="open">Open Now</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="closed">Closed / Allotment</option>
+        </select>
+
+        <select id="sortSelect" aria-label="Sort IPOs">
+          <option value="gmpPctDesc">Sort: Highest GMP %</option>
+          <option value="gmpAmtDesc">Sort: Highest GMP (₹)</option>
+          <option value="subDesc">Sort: Highest Subscription (x)</option>
+          <option value="sizeDesc">Sort: Largest Issue Size</option>
+          <option value="nameAsc">Sort: Name (A → Z)</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Error / Alert Banner -->
+    <div class="alert-banner hidden" id="alertBanner"></div>
+
+    <!-- Main Data Container -->
+    <section class="table-card">
+      <div class="table-responsive" id="tableContainer">
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>Fetching live IPO GMP &amp; Subscription data...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Legend & Disclaimer -->
+    <footer class="footer-note">
+      <div class="legend">
+        <span><span class="badge-dot hot"></span> Hot GMP (&ge; 30%)</span>
+        <span><span class="badge-dot positive"></span> Positive (&gt; 0%)</span>
+        <span><span class="badge-dot flat"></span> Flat (0%)</span>
+        <span><span class="badge-dot negative"></span> Discount (&lt; 0%)</span>
+        <span class="tip-text">💡 Tip: Click any IPO row to open the Lot Profit Calculator</span>
+      </div>
+      <p class="disclaimer">
+        <strong>SEBI Disclaimer:</strong> Grey Market Premium (GMP) is an unofficial, unregulated indicator based on market sentiment and is subject to rapid change. Always read the official RHP/DRHP and consult a SEBI-registered financial advisor before investing.
+      </p>
+    </footer>
+  </main>
+
+  <!-- IPO Detail, Fundamentals & Lot Profit Calculator Modal -->
+  <div class="modal-backdrop hidden" id="ipoModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span class="pill" id="modalBoardBadge">Mainboard</span>
+          <h2 id="modalTitle">IPO Name</h2>
+          <p class="modal-sub" id="modalDates">Dates</p>
+        </div>
+        <button class="modal-close" id="modalCloseBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-stats">
+        <div class="stat-item">
+          <span>Price Band</span>
+          <strong id="modalPrice">—</strong>
+        </div>
+        <div class="stat-item">
+          <span>Live GMP</span>
+          <strong id="modalGmp">—</strong>
+        </div>
+        <div class="stat-item">
+          <span>Est. Listing</span>
+          <strong id="modalEstListing">—</strong>
+        </div>
+        <div class="stat-item">
+          <span>Live Subscription</span>
+          <strong id="modalSub">—</strong>
+        </div>
+        <div class="stat-item">
+          <span>Issue Size</span>
+          <strong id="modalSize">—</strong>
+        </div>
+        <div class="stat-item">
+          <span>Lot Size</span>
+          <strong id="modalLot">—</strong>
+        </div>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab active" data-modal-tab="overview" type="button">🏢 Overview &amp; Valuation</button>
+        <button class="modal-tab" data-modal-tab="financials" type="button">📊 Financials &amp; KPIs</button>
+        <button class="modal-tab" data-modal-tab="peers" type="button">⚖️ Peers &amp; Objectives</button>
+        <button class="modal-tab" data-modal-tab="calculator" type="button">🧮 Lot Calculator</button>
+      </div>
+
+      <div class="modal-body" id="modalBody">
+        <div id="modalDynamicContent"></div>
+
+        <div class="calculator-box hidden" id="modalCalculatorBox">
+          <h3>🧮 GMP Lot Profit Calculator</h3>
+          <div class="calc-controls">
+            <label for="lotCountInput">Number of Lots:</label>
+            <div class="lot-stepper">
+              <button type="button" id="lotMinusBtn">−</button>
+              <input type="number" id="lotCountInput" value="1" min="1" max="50" />
+              <button type="button" id="lotPlusBtn">+</button>
+            </div>
+            <span class="calc-shares" id="calcSharesText">0 shares</span>
+          </div>
+
+          <div class="calc-results">
+            <div>
+              <span>Total Investment</span>
+              <strong id="calcInvestment">₹0</strong>
+            </div>
+            <div>
+              <span>Est. Listing Value</span>
+              <strong id="calcListingVal">₹0</strong>
+            </div>
+            <div>
+              <span>Est. Listing Profit</span>
+              <strong id="calcProfit" class="profit-val">₹0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

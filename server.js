@@ -1,0 +1,75 @@
+const express = require('express');
+const path = require('path');
+const { fetchIpoData, fetchIpoDetails } = require('./scraper');
+
+function createApp() {
+  const app = express();
+  let lastKnownData = null;
+
+  app.use(express.static(path.join(__dirname, 'public')));
+
+  app.get('/api/ipos', async (_req, res) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    try {
+      const data = await fetchIpoData();
+      lastKnownData = data;
+      return res.json({ ...data, live: true });
+    } catch (err) {
+      if (lastKnownData) {
+        return res.json({
+          ...lastKnownData,
+          live: false,
+          stale: true,
+          warning: 'Live fetch failed, showing last synced data: ' + err.message,
+        });
+      }
+      return res.status(502).json({
+        error: 'Unable to fetch live IPO GMP & subscription data right now.',
+        details: err.message,
+      });
+    }
+  });
+
+  app.get('/api/ipo-details', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const detailUrl = req.query.url;
+    if (!detailUrl) {
+      return res.status(400).json({ error: 'Missing url parameter' });
+    }
+    try {
+      const details = await fetchIpoDetails(detailUrl);
+      return res.json(details);
+    } catch (err) {
+      return res.status(502).json({
+        error: 'Unable to fetch company details & fundamentals.',
+        details: err.message,
+      });
+    }
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, uptime: process.uptime() });
+  });
+
+  return app;
+}
+
+function startServer(port = process.env.PORT || 3000, host = '127.0.0.1') {
+  const app = createApp();
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port, host, () => {
+      const address = server.address();
+      resolve({ app, server, port: address.port });
+    });
+    server.on('error', reject);
+  });
+}
+
+if (require.main === module) {
+  const port = process.env.PORT || 3000;
+  startServer(port, '0.0.0.0').then(({ port: actualPort }) => {
+    console.log(`IPO GMP Tracker running at http://localhost:${actualPort}`);
+  });
+}
+
+module.exports = { createApp, startServer };
