@@ -169,10 +169,32 @@ async function sendRealSms(mobile, otp) {
 }
 
 function hasEmailProvider() {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY);
 }
 
 async function sendEmailOtp(email, otp) {
+  if (process.env.BREVO_API_KEY) {
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: {
+          name: 'IPO Expected Profit',
+          email: process.env.EMAIL_FROM || 'no-reply@ipo-expected-profit.onrender.com',
+        },
+        to: [{ email }],
+        subject: 'Your IPO Expected Profit Verification Code',
+        htmlContent: `<p>Your verification code is <strong>${otp}</strong>. It expires in 5 minutes.</p>`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Brevo HTTP ${r.status}`);
+    return 'Brevo';
+  }
+
   if (process.env.RESEND_API_KEY) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -225,25 +247,22 @@ function registerAuthRoutes(app) {
     const otp = String(crypto.randomInt(100000, 999999));
     emailOtpStore.set(cleanEmail, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
-    if (hasEmailProvider()) {
-      try {
-        await sendEmailOtp(cleanEmail, otp);
-        return res.json({
-          sent: true,
-          emailSent: true,
-          message: `Verification code sent to ${cleanEmail}. Check your inbox.`,
-        });
-      } catch (err) {
-        return res.status(502).json({ error: `Failed to send verification email: ${err.message}` });
-      }
+    if (!hasEmailProvider()) {
+      return res.status(503).json({
+        error: 'Email OTP service is not configured yet. Add BREVO_API_KEY or RESEND_API_KEY in Render Environment Variables.',
+      });
     }
 
-    return res.json({
-      sent: true,
-      emailSent: false,
-      message: `Email service (RESEND_API_KEY) not set yet. Test verification code for ${cleanEmail}: ${otp}`,
-      demoOtp: otp,
-    });
+    try {
+      await sendEmailOtp(cleanEmail, otp);
+      return res.json({
+        sent: true,
+        emailSent: true,
+        message: `Verification code sent to ${cleanEmail}. Check your inbox.`,
+      });
+    } catch (err) {
+      return res.status(502).json({ error: `Failed to send verification email: ${err.message}` });
+    }
   });
 
   // Sign up with details (REQUIRES verified email OTP)
@@ -329,27 +348,24 @@ function registerAuthRoutes(app) {
     const otp = String(crypto.randomInt(100000, 999999));
     otpStore.set(mobile, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
-    if (hasSmsProvider()) {
-      try {
-        const provider = await sendRealSms(mobile, otp);
-        return res.json({
-          sent: true,
-          smsSent: true,
-          message: `OTP sent via SMS (${provider}) to +91 ${mobile}`,
-        });
-      } catch (err) {
-        return res.status(502).json({
-          error: `Failed to send SMS OTP: ${err.message}`,
-        });
-      }
+    if (!hasSmsProvider()) {
+      return res.status(503).json({
+        error: 'SMS OTP service is not configured yet. Add TWOFACTOR_API_KEY, FAST2SMS_API_KEY, or TWILIO_* in Render Environment Variables.',
+      });
     }
 
-    return res.json({
-      sent: true,
-      smsSent: false,
-      message: `SMS API key not configured yet. Test OTP for +91 ${mobile}: ${otp}`,
-      demoOtp: otp,
-    });
+    try {
+      const provider = await sendRealSms(mobile, otp);
+      return res.json({
+        sent: true,
+        smsSent: true,
+        message: `OTP sent via SMS (${provider}) to +91 ${mobile}`,
+      });
+    } catch (err) {
+      return res.status(502).json({
+        error: `Failed to send SMS OTP: ${err.message}`,
+      });
+    }
   });
 
   // Verify Mobile OTP
