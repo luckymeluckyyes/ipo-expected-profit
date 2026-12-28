@@ -106,7 +106,76 @@ function normalizeMobile(mobile) {
   return digits;
 }
 
+function hasSmsProvider() {
+  return Boolean(
+    process.env.TWOFACTOR_API_KEY ||
+      process.env.FAST2SMS_API_KEY ||
+      (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER)
+  );
+}
+
+async function sendRealSms(mobile, otp) {
+  // 1. 2Factor.in (India SMS)
+  if (process.env.TWOFACTOR_API_KEY) {
+    const url = `https://2factor.in/API/V1/${encodeURIComponent(process.env.TWOFACTOR_API_KEY)}/SMS/+91${mobile}/${otp}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`2Factor HTTP ${r.status}`);
+    return '2Factor';
+  }
+
+  // 2. Fast2SMS (India SMS)
+  if (process.env.FAST2SMS_API_KEY) {
+    const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: process.env.FAST2SMS_API_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        route: 'otp',
+        variables_values: otp,
+        numbers: mobile,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Fast2SMS HTTP ${r.status}`);
+    return 'Fast2SMS';
+  }
+
+  // 3. Twilio SMS
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
+    const sid = process.env.TWILIO_ACCOUNT_SID;
+    const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+    const params = new URLSearchParams({
+      To: `+91${mobile}`,
+      From: process.env.TWILIO_FROM_NUMBER,
+      Body: `Your IPO Expected Profit verification OTP is ${otp}. Valid for 5 minutes.`,
+    });
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Twilio HTTP ${r.status}`);
+    return 'Twilio';
+  }
+
+  return null;
+}
+
 function registerAuthRoutes(app) {
+  // Public auth config for frontend (Google Client ID & SMS status)
+  app.get('/api/auth/config', (_req, res) => {
+    res.json({
+      googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+      smsConfigured: hasSmsProvider(),
+    });
+  });
+
   // Check current session
   app.get('/api/auth/me', (req, res) => {
     const user = verifyToken(extractToken(req));
@@ -178,7 +247,7 @@ function registerAuthRoutes(app) {
     });
   });
 
-  // Send Mobile OTP
+  // Send Mobile OTP via SMS
   app.post('/api/auth/otp/send', async (req, res) => {
     const mobile = normalizeMobile(req.body?.mobile);
     if (mobile.length !== 10) {
@@ -187,30 +256,25 @@ function registerAuthRoutes(app) {
     const otp = String(crypto.randomInt(100000, 999999));
     otpStore.set(mobile, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
-    // If Fast2SMS API key is configured, send real SMS; otherwise return instant OTP preview
-    if (process.env.FAST2SMS_API_KEY) {
+    if (hasSmsProvider()) {
       try {
-        await fetch('https://www.fast2sms.com/dev/bulkV2', {
-          method: 'POST',
-          headers: {
-            authorization: process.env.FAST2SMS_API_KEY,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            route: 'otp',
-            variables_values: otp,
-            numbers: mobile,
-          }),
+        const provider = await sendRealSms(mobile, otp);
+        return res.json({
+          sent: true,
+          smsSent: true,
+          message: `OTP sent via SMS (${provider}) to +91 ${mobile}`,
         });
-        return res.json({ sent: true, message: `OTP sent to +91 ${mobile}` });
-      } catch {
-        // Fall through to instant OTP fallback
+      } catch (err) {
+        return res.status(502).json({
+          error: `Failed to send SMS OTP: ${err.message}`,
+        });
       }
     }
 
     return res.json({
       sent: true,
-      message: `OTP generated for +91 ${mobile}`,
+      smsSent: false,
+      message: `SMS API key not configured yet. Test OTP for +91 ${mobile}: ${otp}`,
       demoOtp: otp,
     });
   });
@@ -252,35 +316,57 @@ function registerAuthRoutes(app) {
     });
   });
 
-  // Continue with Google
-  app.post('/api/auth/google', (req, res) => {
-    const { email, name } = req.body || {};
-    const cleanEmail = (email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return res.status(400).json({ error: 'Please enter a valid Google email address.' });
+  // Continue with Google (verifies Google Identity Services ID Token)
+  app.post('/api/auth/google', async (req, res) => {
+    const { credential } = req.body || {};
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      return res.status(501).json({
+        error: 'Google auto-login requires GOOGLE_CLIENT_ID in environment variables.',
+      });
     }
-    const displayName = (name || cleanEmail.split('@')[0]).trim();
-
-    const users = readUsers();
-    let user = users.find((u) => u.email === cleanEmail);
-    if (!user) {
-      user = {
-        id: crypto.randomUUID(),
-        name: displayName,
-        email: cleanEmail,
-        mobile: '',
-        provider: 'google',
-        createdAt: new Date().toISOString(),
-      };
-      users.push(user);
-      writeUsers(users);
+    if (!credential) {
+      return res.status(400).json({ error: 'Missing Google credential token.' });
     }
 
-    const token = signToken(user);
-    res.json({
-      token,
-      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
-    });
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { signal: AbortSignal.timeout(10000) }
+      );
+      if (!verifyRes.ok) {
+        return res.status(401).json({ error: 'Invalid Google sign-in token.' });
+      }
+      const info = await verifyRes.json();
+      if (info.aud !== process.env.GOOGLE_CLIENT_ID || info.email_verified !== 'true') {
+        return res.status(401).json({ error: 'Google token verification failed.' });
+      }
+
+      const cleanEmail = String(info.email || '').trim().toLowerCase();
+      const displayName = String(info.name || cleanEmail.split('@')[0]).trim();
+
+      const users = readUsers();
+      let user = users.find((u) => u.email === cleanEmail);
+      if (!user) {
+        user = {
+          id: crypto.randomUUID(),
+          name: displayName,
+          email: cleanEmail,
+          mobile: '',
+          provider: 'google',
+          createdAt: new Date().toISOString(),
+        };
+        users.push(user);
+        writeUsers(users);
+      }
+
+      const token = signToken(user);
+      return res.json({
+        token,
+        user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+      });
+    } catch (err) {
+      return res.status(502).json({ error: 'Could not verify Google login: ' + err.message });
+    }
   });
 }
 

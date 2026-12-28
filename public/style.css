@@ -798,30 +798,60 @@ td {
   font-weight: 800;
 }
 
-.auth-tabs {
+.auth-primary-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   background: var(--surface-2);
   padding: 5px;
   border-radius: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
-.auth-tab {
+.auth-primary-tab {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  padding: 8px 6px;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  font-weight: 600;
+  padding: 10px 8px;
+  border-radius: 9px;
+  font-size: 0.9rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.auth-tab.active {
+.auth-primary-tab.active {
   background: var(--accent);
   color: #fff;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 14px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.google-btn-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.btn-logout {
+  background: var(--red-soft);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  color: var(--red);
+  padding: 8px 12px;
 }
 
 .auth-mode-switch {

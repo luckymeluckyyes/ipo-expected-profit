@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <!-- Auth Gate (Shown before opening the site) -->
@@ -21,10 +22,16 @@
         </div>
       </div>
 
-      <div class="auth-tabs" role="tablist">
-        <button class="auth-tab active" data-auth-tab="details" type="button">📝 Details</button>
-        <button class="auth-tab" data-auth-tab="otp" type="button">📱 Mobile OTP</button>
-        <button class="auth-tab" data-auth-tab="google" type="button">🔵 Google</button>
+      <!-- Primary 2 Options: Sign Up & Login -->
+      <div class="auth-primary-tabs" role="tablist">
+        <button class="auth-primary-tab active" id="tabSignupBtn" type="button">Sign Up</button>
+        <button class="auth-primary-tab" id="tabLoginBtn" type="button">Login</button>
+      </div>
+
+      <!-- Method Switch: Details vs Mobile OTP -->
+      <div class="auth-mode-switch">
+        <button type="button" class="mode-btn active" id="methodDetailsBtn">📝 With Details</button>
+        <button type="button" class="mode-btn" id="methodOtpBtn">📱 With Mobile OTP</button>
       </div>
 
       <div class="auth-error hidden" id="authError"></div>
@@ -32,11 +39,6 @@
 
       <!-- 1. Details Sign Up / Login -->
       <form class="auth-form" id="detailsForm">
-        <div class="auth-mode-switch">
-          <button type="button" class="mode-btn active" id="modeSignupBtn">Create Account (Sign Up)</button>
-          <button type="button" class="mode-btn" id="modeLoginBtn">Already Registered? Login</button>
-        </div>
-
         <div id="signupOnlyFields">
           <div class="field-group">
             <label for="authName">Full Name</label>
@@ -61,44 +63,38 @@
         <button class="btn btn-primary auth-submit" type="submit" id="detailsSubmitBtn">Sign Up &amp; Open App</button>
       </form>
 
-      <!-- 2. Mobile OTP -->
+      <!-- 2. Mobile OTP (SMS) -->
       <form class="auth-form hidden" id="otpForm">
         <div class="field-group">
           <label for="otpMobile">10-Digit Mobile Number</label>
           <div class="otp-row">
             <input type="tel" id="otpMobile" placeholder="e.g. 9876543210" maxlength="10" required />
-            <button type="button" class="btn btn-primary" id="sendOtpBtn">Send OTP</button>
+            <button type="button" class="btn btn-primary" id="sendOtpBtn">Send SMS OTP</button>
           </div>
         </div>
 
         <div id="otpVerifyBox" class="hidden">
-          <div class="field-group">
-            <label for="otpName">Your Name (for new signup)</label>
+          <div class="field-group" id="otpNameGroup">
+            <label for="otpName">Your Name</label>
             <input type="text" id="otpName" placeholder="e.g. Rahul Sharma" />
           </div>
           <div class="field-group">
-            <label for="otpCode">Enter 6-Digit OTP</label>
+            <label for="otpCode">Enter 6-Digit SMS OTP</label>
             <input type="text" id="otpCode" placeholder="6-digit OTP" maxlength="6" inputmode="numeric" />
           </div>
           <button class="btn btn-primary auth-submit" type="submit" id="verifyOtpBtn">Verify OTP &amp; Open App</button>
         </div>
       </form>
 
-      <!-- 3. Google Sign-In -->
-      <form class="auth-form hidden" id="googleForm">
-        <div class="field-group">
-          <label for="googleEmail">Google Email Address</label>
-          <input type="email" id="googleEmail" placeholder="yourname@gmail.com" required />
-        </div>
-        <div class="field-group">
-          <label for="googleName">Display Name</label>
-          <input type="text" id="googleName" placeholder="e.g. Rahul Sharma" />
-        </div>
-        <button class="btn google-btn auth-submit" type="submit" id="googleSubmitBtn">
+      <!-- Divider + Auto-Detect Google Login right below Sign Up / Login -->
+      <div class="auth-divider"><span>OR</span></div>
+
+      <div id="googleBtnContainer" class="google-btn-wrap">
+        <button class="btn google-btn auth-submit" type="button" id="googleFallbackBtn">
           <span class="g-icon">G</span>
-          <span>Continue with Google</span>
+          <span>Login with Google</span>
         </button>
-      </form>
+      </div>
     </div>
   </section>
 
@@ -124,7 +120,7 @@
           <span>Refresh Now</span>
         </button>
         <div class="user-pill" id="userBadge">👤 User</div>
-        <button class="btn btn-ghost" id="logoutBtn" type="button" title="Logout">Logout</button>
+        <button class="btn btn-logout" id="logoutBtn" type="button" title="Logout">⎋ Logout</button>
         <button class="btn btn-ghost" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle Dark/Light mode">
           ☀️
         </button>

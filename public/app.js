@@ -5,6 +5,8 @@ const state = {
   token: localStorage.getItem(TOKEN_KEY) || '',
   user: null,
   authMode: 'signup', // 'signup' | 'login'
+  authMethod: 'details', // 'details' | 'otp'
+  authConfig: { googleClientId: '', smsConfigured: false },
   data: null,
   activeTab: 'company', // 'company' | 'gmp' | 'subscription'
   boardFilter: 'all', // 'all' | 'Mainboard' | 'SME'
@@ -23,8 +25,10 @@ const els = {
   authError: document.getElementById('authError'),
   authInfo: document.getElementById('authInfo'),
   detailsForm: document.getElementById('detailsForm'),
-  modeSignupBtn: document.getElementById('modeSignupBtn'),
-  modeLoginBtn: document.getElementById('modeLoginBtn'),
+  tabSignupBtn: document.getElementById('tabSignupBtn'),
+  tabLoginBtn: document.getElementById('tabLoginBtn'),
+  methodDetailsBtn: document.getElementById('methodDetailsBtn'),
+  methodOtpBtn: document.getElementById('methodOtpBtn'),
   signupOnlyFields: document.getElementById('signupOnlyFields'),
   authName: document.getElementById('authName'),
   authMobile: document.getElementById('authMobile'),
@@ -36,11 +40,12 @@ const els = {
   otpMobile: document.getElementById('otpMobile'),
   sendOtpBtn: document.getElementById('sendOtpBtn'),
   otpVerifyBox: document.getElementById('otpVerifyBox'),
+  otpNameGroup: document.getElementById('otpNameGroup'),
   otpName: document.getElementById('otpName'),
   otpCode: document.getElementById('otpCode'),
-  googleForm: document.getElementById('googleForm'),
-  googleEmail: document.getElementById('googleEmail'),
-  googleName: document.getElementById('googleName'),
+  verifyOtpBtn: document.getElementById('verifyOtpBtn'),
+  googleBtnContainer: document.getElementById('googleBtnContainer'),
+  googleFallbackBtn: document.getElementById('googleFallbackBtn'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
@@ -854,39 +859,45 @@ els.lotPlusBtn.addEventListener('click', () => {
 
 els.lotCountInput.addEventListener('input', updateCalculator);
 
-// Auth Gate Listeners
-document.querySelectorAll('.auth-tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.auth-tab').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    clearAuthMessages();
-    const tab = btn.dataset.authTab;
-    els.detailsForm.classList.toggle('hidden', tab !== 'details');
-    els.otpForm.classList.toggle('hidden', tab !== 'otp');
-    els.googleForm.classList.toggle('hidden', tab !== 'google');
-  });
-});
+// Auth Gate Listeners (Sign Up / Login + Details / Mobile OTP + Google Auto-Detect)
+function syncAuthUi() {
+  const isSignup = state.authMode === 'signup';
+  els.tabSignupBtn.classList.toggle('active', isSignup);
+  els.tabLoginBtn.classList.toggle('active', !isSignup);
 
-els.modeSignupBtn.addEventListener('click', () => {
+  els.methodDetailsBtn.classList.toggle('active', state.authMethod === 'details');
+  els.methodOtpBtn.classList.toggle('active', state.authMethod === 'otp');
+
+  els.detailsForm.classList.toggle('hidden', state.authMethod !== 'details');
+  els.otpForm.classList.toggle('hidden', state.authMethod !== 'otp');
+
+  els.signupOnlyFields.classList.toggle('hidden', !isSignup);
+  els.otpNameGroup.classList.toggle('hidden', !isSignup);
+  els.authEmailLabel.textContent = isSignup ? 'Email Address' : 'Email or Mobile Number';
+  els.authEmail.placeholder = isSignup ? 'name@example.com' : 'Registered email or mobile';
+  els.detailsSubmitBtn.textContent = isSignup ? 'Sign Up & Open App' : 'Login & Open App';
+  els.verifyOtpBtn.textContent = isSignup ? 'Verify OTP & Sign Up' : 'Verify OTP & Login';
+  clearAuthMessages();
+}
+
+els.tabSignupBtn.addEventListener('click', () => {
   state.authMode = 'signup';
-  els.modeSignupBtn.classList.add('active');
-  els.modeLoginBtn.classList.remove('active');
-  els.signupOnlyFields.classList.remove('hidden');
-  els.authEmailLabel.textContent = 'Email Address';
-  els.authEmail.placeholder = 'name@example.com';
-  els.detailsSubmitBtn.textContent = 'Sign Up & Open App';
-  clearAuthMessages();
+  syncAuthUi();
 });
 
-els.modeLoginBtn.addEventListener('click', () => {
+els.tabLoginBtn.addEventListener('click', () => {
   state.authMode = 'login';
-  els.modeLoginBtn.classList.add('active');
-  els.modeSignupBtn.classList.remove('active');
-  els.signupOnlyFields.classList.add('hidden');
-  els.authEmailLabel.textContent = 'Email or Mobile Number';
-  els.authEmail.placeholder = 'Registered email or mobile';
-  els.detailsSubmitBtn.textContent = 'Login & Open App';
-  clearAuthMessages();
+  syncAuthUi();
+});
+
+els.methodDetailsBtn.addEventListener('click', () => {
+  state.authMethod = 'details';
+  syncAuthUi();
+});
+
+els.methodOtpBtn.addEventListener('click', () => {
+  state.authMethod = 'otp';
+  syncAuthUi();
 });
 
 els.detailsForm.addEventListener('submit', async (e) => {
@@ -923,6 +934,7 @@ els.detailsForm.addEventListener('submit', async (e) => {
 els.sendOtpBtn.addEventListener('click', async () => {
   clearAuthMessages();
   const mobile = els.otpMobile.value.trim();
+  els.sendOtpBtn.disabled = true;
   try {
     const res = await fetch('/api/auth/otp/send', {
       method: 'POST',
@@ -932,13 +944,11 @@ els.sendOtpBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to send OTP');
     els.otpVerifyBox.classList.remove('hidden');
-    showAuthInfo(
-      data.demoOtp
-        ? `${data.message}. Your verification OTP is: ${data.demoOtp}`
-        : data.message
-    );
+    showAuthInfo(data.message);
   } catch (err) {
     showAuthError(err.message);
+  } finally {
+    els.sendOtpBtn.disabled = false;
   }
 });
 
@@ -963,23 +973,48 @@ els.otpForm.addEventListener('submit', async (e) => {
   }
 });
 
-els.googleForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
+async function handleGoogleCredential(response) {
   clearAuthMessages();
   try {
     const res = await fetch('/api/auth/google', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: els.googleEmail.value.trim(),
-        name: els.googleName.value.trim(),
-      }),
+      body: JSON.stringify({ credential: response.credential }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Google sign-in failed');
+    if (!res.ok) throw new Error(data.error || 'Google login failed');
     completeLogin(data.token, data.user);
   } catch (err) {
     showAuthError(err.message);
+  }
+}
+
+function initGoogleSignIn(clientId) {
+  if (!clientId || !window.google?.accounts?.id) return;
+  window.google.accounts.id.initialize({
+    client_id: clientId,
+    callback: handleGoogleCredential,
+    auto_select: true,
+  });
+  els.googleBtnContainer.innerHTML = '';
+  window.google.accounts.id.renderButton(els.googleBtnContainer, {
+    theme: 'outline',
+    size: 'large',
+    width: 360,
+    text: 'continue_with',
+  });
+  if (!state.token) {
+    window.google.accounts.id.prompt();
+  }
+}
+
+els.googleFallbackBtn?.addEventListener('click', () => {
+  if (state.authConfig.googleClientId && window.google?.accounts?.id) {
+    initGoogleSignIn(state.authConfig.googleClientId);
+  } else {
+    showAuthError(
+      'Google auto-detect login ke liye Render Environment Variables me GOOGLE_CLIENT_ID set karein (Google Cloud OAuth Client ID).'
+    );
   }
 });
 
@@ -996,8 +1031,20 @@ setInterval(() => {
   }
 }, 1000);
 
-// Check existing session on startup
+// Load auth config & check existing session on startup
 (async function initSession() {
+  try {
+    const cfgRes = await fetch('/api/auth/config');
+    if (cfgRes.ok) {
+      state.authConfig = await cfgRes.json();
+      if (state.authConfig.googleClientId) {
+        setTimeout(() => initGoogleSignIn(state.authConfig.googleClientId), 400);
+      }
+    }
+  } catch {
+    // Ignore config fetch errors
+  }
+
   if (!state.token) return;
   try {
     const res = await fetch('/api/auth/me', { headers: authHeaders() });
