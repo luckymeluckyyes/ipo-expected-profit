@@ -33,6 +33,8 @@ const els = {
   authMobile: document.getElementById('authMobile'),
   authEmail: document.getElementById('authEmail'),
   authPassword: document.getElementById('authPassword'),
+  emailOtpGroup: document.getElementById('emailOtpGroup'),
+  emailOtpCode: document.getElementById('emailOtpCode'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
   otpForm: document.getElementById('otpForm'),
   otpMobile: document.getElementById('otpMobile'),
@@ -44,8 +46,6 @@ const els = {
   verifyOtpBtn: document.getElementById('verifyOtpBtn'),
   googleBtnContainer: document.getElementById('googleBtnContainer'),
   googleFallbackBtn: document.getElementById('googleFallbackBtn'),
-  googleQuickForm: document.getElementById('googleQuickForm'),
-  googleQuickEmail: document.getElementById('googleQuickEmail'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
@@ -859,16 +859,21 @@ els.lotPlusBtn.addEventListener('click', () => {
 
 els.lotCountInput.addEventListener('input', updateCalculator);
 
-// Auth Gate Listeners (Claude-style Split Layout + Sign Up / Login + OTP + Google)
+// Auth Gate Listeners (Claude-style Split Layout + Verified Sign Up / Login + OTP + Google)
+let emailOtpSent = false;
+
 function syncAuthUi() {
   const isSignup = state.authMode === 'signup';
+  emailOtpSent = false;
   els.tabSignupBtn.classList.toggle('active', isSignup);
   els.tabLoginBtn.classList.toggle('active', !isSignup);
 
   els.signupOnlyFields.classList.toggle('hidden', !isSignup);
+  els.emailOtpGroup.classList.add('hidden');
+  els.emailOtpCode.value = '';
   els.otpNameGroup.classList.toggle('hidden', !isSignup);
   els.authEmail.placeholder = isSignup ? 'Enter your email' : 'Enter your email or mobile';
-  els.detailsSubmitBtn.textContent = isSignup ? 'Sign Up with email' : 'Login with email';
+  els.detailsSubmitBtn.textContent = isSignup ? 'Send Verification Code' : 'Login with email';
   els.verifyOtpBtn.textContent = isSignup ? 'Verify OTP & Sign Up' : 'Verify OTP & Login';
   clearAuthMessages();
 }
@@ -892,6 +897,27 @@ els.detailsForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearAuthMessages();
   const isSignup = state.authMode === 'signup';
+
+  if (isSignup && !emailOtpSent) {
+    // Step 1: Send verification code to email
+    try {
+      const res = await fetch('/api/auth/email-otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: els.authEmail.value.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send verification code');
+      emailOtpSent = true;
+      els.emailOtpGroup.classList.remove('hidden');
+      els.detailsSubmitBtn.textContent = 'Verify Code & Sign Up';
+      showAuthInfo(data.message);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+    return;
+  }
+
   const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
   const body = isSignup
     ? {
@@ -899,6 +925,7 @@ els.detailsForm.addEventListener('submit', async (e) => {
         email: els.authEmail.value,
         mobile: els.authMobile.value,
         password: els.authPassword.value,
+        emailOtp: els.emailOtpCode.value.trim(),
       }
     : {
         identifier: els.authEmail.value,
@@ -996,48 +1023,14 @@ function initGoogleSignIn(clientId) {
   }
 }
 
-els.googleFallbackBtn?.addEventListener('click', async () => {
+els.googleFallbackBtn?.addEventListener('click', () => {
   clearAuthMessages();
   if (state.authConfig.googleClientId && window.google?.accounts?.id) {
     initGoogleSignIn(state.authConfig.googleClientId);
-    return;
-  }
-  const savedGoogle = localStorage.getItem('ipo_ep_google_hint');
-  if (savedGoogle) {
-    try {
-      const res = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: savedGoogle }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Google login failed');
-      completeLogin(data.token, data.user);
-      return;
-    } catch (err) {
-      showAuthError(err.message);
-      return;
-    }
-  }
-  els.googleQuickForm?.classList.toggle('hidden');
-});
-
-els.googleQuickForm?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  clearAuthMessages();
-  const email = els.googleQuickEmail.value.trim();
-  try {
-    const res = await fetch('/api/auth/google', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Google login failed');
-    localStorage.setItem('ipo_ep_google_hint', email);
-    completeLogin(data.token, data.user);
-  } catch (err) {
-    showAuthError(err.message);
+  } else {
+    showAuthError(
+      'Verified Google Sign-In requires GOOGLE_CLIENT_ID in Render Environment Variables (Google Cloud OAuth Web Client ID). Please use Email Verification or Mobile OTP above, or add GOOGLE_CLIENT_ID.'
+    );
   }
 });
 

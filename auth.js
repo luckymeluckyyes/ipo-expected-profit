@@ -6,8 +6,9 @@ const DATA_DIR = path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const TOKEN_SECRET = process.env.AUTH_SECRET || 'ipo-expected-profit-session-key-2026';
 
-// In-memory OTP store: mobile -> { otp, expiresAt }
+// In-memory OTP stores: mobile -> { otp, expiresAt }, email -> { otp, expiresAt }
 const otpStore = new Map();
+const emailOtpStore = new Map();
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -167,12 +168,39 @@ async function sendRealSms(mobile, otp) {
   return null;
 }
 
+function hasEmailProvider() {
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
+async function sendEmailOtp(email, otp) {
+  if (process.env.RESEND_API_KEY) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM || 'IPO Expected Profit <onboarding@resend.dev>',
+        to: [email],
+        subject: 'Your IPO Expected Profit Verification Code',
+        html: `<p>Your verification code is <strong>${otp}</strong>. It expires in 5 minutes.</p>`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Resend HTTP ${r.status}`);
+    return 'Resend';
+  }
+  return null;
+}
+
 function registerAuthRoutes(app) {
-  // Public auth config for frontend (Google Client ID & SMS status)
+  // Public auth config for frontend (Google Client ID, SMS & Email status)
   app.get('/api/auth/config', (_req, res) => {
     res.json({
       googleClientId: process.env.GOOGLE_CLIENT_ID || '',
       smsConfigured: hasSmsProvider(),
+      emailConfigured: hasEmailProvider(),
     });
   });
 
@@ -183,20 +211,64 @@ function registerAuthRoutes(app) {
     res.json({ authenticated: true, user });
   });
 
-  // Sign up with details
+  // Send Email Verification OTP before Sign Up
+  app.post('/api/auth/email-otp/send', async (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    const users = readUsers();
+    if (users.some((u) => u.email === cleanEmail)) {
+      return res.status(409).json({ error: 'Email already registered. Please use Login.' });
+    }
+
+    const otp = String(crypto.randomInt(100000, 999999));
+    emailOtpStore.set(cleanEmail, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+
+    if (hasEmailProvider()) {
+      try {
+        await sendEmailOtp(cleanEmail, otp);
+        return res.json({
+          sent: true,
+          emailSent: true,
+          message: `Verification code sent to ${cleanEmail}. Check your inbox.`,
+        });
+      } catch (err) {
+        return res.status(502).json({ error: `Failed to send verification email: ${err.message}` });
+      }
+    }
+
+    return res.json({
+      sent: true,
+      emailSent: false,
+      message: `Email service (RESEND_API_KEY) not set yet. Test verification code for ${cleanEmail}: ${otp}`,
+      demoOtp: otp,
+    });
+  });
+
+  // Sign up with details (REQUIRES verified email OTP)
   app.post('/api/auth/signup', (req, res) => {
-    const { name, email, mobile, password } = req.body || {};
+    const { name, email, mobile, password, emailOtp } = req.body || {};
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Please enter your full name.' });
     }
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanMobile = normalizeMobile(mobile);
-    if (!cleanEmail && cleanMobile.length !== 10) {
-      return res.status(400).json({ error: 'Please enter a valid email or 10-digit mobile number.' });
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
     if (!password || password.length < 4) {
       return res.status(400).json({ error: 'Password must be at least 4 characters.' });
     }
+
+    const otpRecord = emailOtpStore.get(cleanEmail);
+    if (!otpRecord || otpRecord.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'Please request a verification code for your email first.' });
+    }
+    if (otpRecord.otp !== String(emailOtp || '').trim()) {
+      return res.status(400).json({ error: 'Invalid email verification code.' });
+    }
+    emailOtpStore.delete(cleanEmail);
 
     const users = readUsers();
     const existing = users.find(
@@ -212,6 +284,7 @@ function registerAuthRoutes(app) {
       email: cleanEmail,
       mobile: cleanMobile,
       passwordHash: hashPassword(password),
+      emailVerified: true,
       provider: 'details',
       createdAt: new Date().toISOString(),
     };
@@ -316,79 +389,58 @@ function registerAuthRoutes(app) {
     });
   });
 
-  // Continue with Google (Real Google ID Token if GOOGLE_CLIENT_ID is set, else quick Gmail sign-in)
+  // Continue with Google (STRICT: requires verified Google ID Token — no unverified email allowed)
   app.post('/api/auth/google', async (req, res) => {
-    const { credential, email, name } = req.body || {};
+    const { credential } = req.body || {};
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      return res.status(501).json({
+        error: 'Google login requires GOOGLE_CLIENT_ID in Render Environment Variables for secure verification.',
+      });
+    }
+    if (!credential) {
+      return res.status(400).json({ error: 'Missing Google verification token.' });
+    }
 
-    if (process.env.GOOGLE_CLIENT_ID && credential) {
-      try {
-        const verifyRes = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
-          { signal: AbortSignal.timeout(10000) }
-        );
-        if (!verifyRes.ok) {
-          return res.status(401).json({ error: 'Invalid Google sign-in token.' });
-        }
-        const info = await verifyRes.json();
-        if (info.aud !== process.env.GOOGLE_CLIENT_ID || info.email_verified !== 'true') {
-          return res.status(401).json({ error: 'Google token verification failed.' });
-        }
-
-        const cleanEmail = String(info.email || '').trim().toLowerCase();
-        const displayName = String(info.name || cleanEmail.split('@')[0]).trim();
-
-        const users = readUsers();
-        let user = users.find((u) => u.email === cleanEmail);
-        if (!user) {
-          user = {
-            id: crypto.randomUUID(),
-            name: displayName,
-            email: cleanEmail,
-            mobile: '',
-            provider: 'google',
-            createdAt: new Date().toISOString(),
-          };
-          users.push(user);
-          writeUsers(users);
-        }
-
-        const token = signToken(user);
-        return res.json({
-          token,
-          user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
-        });
-      } catch (err) {
-        return res.status(502).json({ error: 'Could not verify Google login: ' + err.message });
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { signal: AbortSignal.timeout(10000) }
+      );
+      if (!verifyRes.ok) {
+        return res.status(401).json({ error: 'Invalid Google sign-in token.' });
       }
-    }
+      const info = await verifyRes.json();
+      if (info.aud !== process.env.GOOGLE_CLIENT_ID || info.email_verified !== 'true') {
+        return res.status(401).json({ error: 'Google token verification failed.' });
+      }
 
-    // Fallback when GOOGLE_CLIENT_ID is not configured yet
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return res.status(400).json({ error: 'Please enter a valid Google email address.' });
-    }
-    const displayName = String(name || cleanEmail.split('@')[0]).trim();
+      const cleanEmail = String(info.email || '').trim().toLowerCase();
+      const displayName = String(info.name || cleanEmail.split('@')[0]).trim();
 
-    const users = readUsers();
-    let user = users.find((u) => u.email === cleanEmail);
-    if (!user) {
-      user = {
-        id: crypto.randomUUID(),
-        name: displayName,
-        email: cleanEmail,
-        mobile: '',
-        provider: 'google',
-        createdAt: new Date().toISOString(),
-      };
-      users.push(user);
-      writeUsers(users);
-    }
+      const users = readUsers();
+      let user = users.find((u) => u.email === cleanEmail);
+      if (!user) {
+        user = {
+          id: crypto.randomUUID(),
+          name: displayName,
+          email: cleanEmail,
+          mobile: '',
+          emailVerified: true,
+          provider: 'google',
+          createdAt: new Date().toISOString(),
+        };
+        users.push(user);
+        writeUsers(users);
+      }
 
-    const token = signToken(user);
-    return res.json({
-      token,
-      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
-    });
+      const token = signToken(user);
+      return res.json({
+        token,
+        user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+      });
+    } catch (err) {
+      return res.status(502).json({ error: 'Could not verify Google login: ' + err.message });
+    }
   });
 }
 

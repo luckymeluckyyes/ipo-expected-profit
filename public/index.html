@@ -38,14 +38,6 @@
             </button>
           </div>
 
-          <!-- Quick Google Account Selector (used only if GOOGLE_CLIENT_ID env var is not set) -->
-          <form class="auth-form hidden" id="googleQuickForm">
-            <div class="field-group">
-              <input type="email" id="googleQuickEmail" placeholder="Your Google email (saved for 1-click next time)" required />
-            </div>
-            <button class="auth-white-btn" type="submit">Continue with Google Account</button>
-          </form>
-
           <!-- Mobile OTP Button -->
           <button class="auth-pill-btn" type="button" id="toggleOtpBtn">
             <span>📱</span>
@@ -98,7 +90,11 @@
               <input type="password" id="authPassword" placeholder="Enter password (min 4 chars)" autocomplete="current-password" required />
             </div>
 
-            <button class="auth-white-btn" type="submit" id="detailsSubmitBtn">Continue with email</button>
+            <div class="field-group hidden" id="emailOtpGroup">
+              <input type="text" id="emailOtpCode" placeholder="Enter 6-digit email verification code" maxlength="6" inputmode="numeric" />
+            </div>
+
+            <button class="auth-white-btn" type="submit" id="detailsSubmitBtn">Send Verification Code</button>
           </form>
         </div>
       </div>
