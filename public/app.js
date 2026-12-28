@@ -27,13 +27,11 @@ const els = {
   detailsForm: document.getElementById('detailsForm'),
   tabSignupBtn: document.getElementById('tabSignupBtn'),
   tabLoginBtn: document.getElementById('tabLoginBtn'),
-  methodDetailsBtn: document.getElementById('methodDetailsBtn'),
-  methodOtpBtn: document.getElementById('methodOtpBtn'),
+  toggleOtpBtn: document.getElementById('toggleOtpBtn'),
   signupOnlyFields: document.getElementById('signupOnlyFields'),
   authName: document.getElementById('authName'),
   authMobile: document.getElementById('authMobile'),
   authEmail: document.getElementById('authEmail'),
-  authEmailLabel: document.getElementById('authEmailLabel'),
   authPassword: document.getElementById('authPassword'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
   otpForm: document.getElementById('otpForm'),
@@ -859,23 +857,16 @@ els.lotPlusBtn.addEventListener('click', () => {
 
 els.lotCountInput.addEventListener('input', updateCalculator);
 
-// Auth Gate Listeners (Sign Up / Login + Details / Mobile OTP + Google Auto-Detect)
+// Auth Gate Listeners (Claude-style Split Layout + Sign Up / Login + OTP + Google)
 function syncAuthUi() {
   const isSignup = state.authMode === 'signup';
   els.tabSignupBtn.classList.toggle('active', isSignup);
   els.tabLoginBtn.classList.toggle('active', !isSignup);
 
-  els.methodDetailsBtn.classList.toggle('active', state.authMethod === 'details');
-  els.methodOtpBtn.classList.toggle('active', state.authMethod === 'otp');
-
-  els.detailsForm.classList.toggle('hidden', state.authMethod !== 'details');
-  els.otpForm.classList.toggle('hidden', state.authMethod !== 'otp');
-
   els.signupOnlyFields.classList.toggle('hidden', !isSignup);
   els.otpNameGroup.classList.toggle('hidden', !isSignup);
-  els.authEmailLabel.textContent = isSignup ? 'Email Address' : 'Email or Mobile Number';
-  els.authEmail.placeholder = isSignup ? 'name@example.com' : 'Registered email or mobile';
-  els.detailsSubmitBtn.textContent = isSignup ? 'Sign Up & Open App' : 'Login & Open App';
+  els.authEmail.placeholder = isSignup ? 'Enter your email' : 'Enter your email or mobile';
+  els.detailsSubmitBtn.textContent = isSignup ? 'Sign Up with email' : 'Login with email';
   els.verifyOtpBtn.textContent = isSignup ? 'Verify OTP & Sign Up' : 'Verify OTP & Login';
   clearAuthMessages();
 }
@@ -890,14 +881,9 @@ els.tabLoginBtn.addEventListener('click', () => {
   syncAuthUi();
 });
 
-els.methodDetailsBtn.addEventListener('click', () => {
-  state.authMethod = 'details';
-  syncAuthUi();
-});
-
-els.methodOtpBtn.addEventListener('click', () => {
-  state.authMethod = 'otp';
-  syncAuthUi();
+els.toggleOtpBtn.addEventListener('click', () => {
+  els.otpForm.classList.toggle('hidden');
+  clearAuthMessages();
 });
 
 els.detailsForm.addEventListener('submit', async (e) => {

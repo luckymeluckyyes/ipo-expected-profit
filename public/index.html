@@ -11,89 +11,120 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <!-- Auth Gate (Shown before opening the site) -->
+  <!-- Auth Gate (Claude-style Split Screen) -->
   <section class="auth-gate" id="authGate">
-    <div class="auth-card">
-      <div class="auth-brand">
+    <div class="auth-topbar">
+      <div class="brand">
         <div class="brand-logo" aria-hidden="true">₹</div>
-        <div>
-          <h1>IPO Expected Profit</h1>
-          <p class="brand-sub">Sign up or login to access Live Expected Profit &amp; Subscription</p>
+        <span class="auth-brand-name">IPO Expected Profit</span>
+      </div>
+    </div>
+
+    <div class="auth-split">
+      <!-- Left Column: Minimalist Login / Signup Card -->
+      <div class="auth-left">
+        <h1 class="auth-hero-title">Track what’s listing next</h1>
+        <p class="auth-hero-sub">Live Expected Profit, QIB/HNI/Retail Subscription &amp; Fundamentals</p>
+
+        <div class="auth-card">
+          <div class="auth-error hidden" id="authError"></div>
+          <div class="auth-info hidden" id="authInfo"></div>
+
+          <!-- Google Auto-Detect Button -->
+          <div id="googleBtnContainer" class="google-btn-wrap">
+            <button class="auth-pill-btn" type="button" id="googleFallbackBtn">
+              <span class="g-icon">G</span>
+              <span>Continue with Google</span>
+            </button>
+          </div>
+
+          <!-- Mobile OTP Button -->
+          <button class="auth-pill-btn" type="button" id="toggleOtpBtn">
+            <span>📱</span>
+            <span>Continue with Mobile OTP</span>
+          </button>
+
+          <!-- Expandable Mobile OTP Form -->
+          <form class="auth-form hidden" id="otpForm">
+            <div class="field-group">
+              <div class="otp-row">
+                <input type="tel" id="otpMobile" placeholder="10-digit mobile number" maxlength="10" required />
+                <button type="button" class="btn btn-primary" id="sendOtpBtn">Send OTP</button>
+              </div>
+            </div>
+            <div id="otpVerifyBox" class="hidden">
+              <div class="field-group" id="otpNameGroup">
+                <input type="text" id="otpName" placeholder="Your full name" />
+              </div>
+              <div class="field-group">
+                <input type="text" id="otpCode" placeholder="Enter 6-digit SMS OTP" maxlength="6" inputmode="numeric" />
+              </div>
+              <button class="auth-white-btn" type="submit" id="verifyOtpBtn">Verify OTP &amp; Continue</button>
+            </div>
+          </form>
+
+          <div class="auth-divider"><span>OR</span></div>
+
+          <!-- Sign Up / Login Toggle -->
+          <div class="auth-primary-tabs" role="tablist">
+            <button class="auth-primary-tab active" id="tabSignupBtn" type="button">Sign Up</button>
+            <button class="auth-primary-tab" id="tabLoginBtn" type="button">Login</button>
+          </div>
+
+          <!-- Email / Details Form -->
+          <form class="auth-form" id="detailsForm">
+            <div id="signupOnlyFields">
+              <div class="field-group">
+                <input type="text" id="authName" placeholder="Full name" autocomplete="name" />
+              </div>
+              <div class="field-group">
+                <input type="tel" id="authMobile" placeholder="Mobile number (optional)" autocomplete="tel" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <input type="text" id="authEmail" placeholder="Enter your email" autocomplete="email" required />
+            </div>
+
+            <div class="field-group">
+              <input type="password" id="authPassword" placeholder="Enter password (min 4 chars)" autocomplete="current-password" required />
+            </div>
+
+            <button class="auth-white-btn" type="submit" id="detailsSubmitBtn">Continue with email</button>
+          </form>
         </div>
       </div>
 
-      <!-- Primary 2 Options: Sign Up & Login -->
-      <div class="auth-primary-tabs" role="tablist">
-        <button class="auth-primary-tab active" id="tabSignupBtn" type="button">Sign Up</button>
-        <button class="auth-primary-tab" id="tabLoginBtn" type="button">Login</button>
-      </div>
-
-      <!-- Method Switch: Details vs Mobile OTP -->
-      <div class="auth-mode-switch">
-        <button type="button" class="mode-btn active" id="methodDetailsBtn">📝 With Details</button>
-        <button type="button" class="mode-btn" id="methodOtpBtn">📱 With Mobile OTP</button>
-      </div>
-
-      <div class="auth-error hidden" id="authError"></div>
-      <div class="auth-info hidden" id="authInfo"></div>
-
-      <!-- 1. Details Sign Up / Login -->
-      <form class="auth-form" id="detailsForm">
-        <div id="signupOnlyFields">
-          <div class="field-group">
-            <label for="authName">Full Name</label>
-            <input type="text" id="authName" placeholder="e.g. Rahul Sharma" autocomplete="name" />
+      <!-- Right Column: Visual Showcase Card -->
+      <div class="auth-right" aria-hidden="true">
+        <div class="showcase-card">
+          <div class="showcase-badge">LIVE MARKET INTELLIGENCE</div>
+          <div class="showcase-grid">
+            <div class="showcase-tile">
+              <span>Expected Profit</span>
+              <strong>+49.2% 🔥</strong>
+              <small>Real-time grey market spread &amp; lot profit</small>
+            </div>
+            <div class="showcase-tile">
+              <span>Live Subscription</span>
+              <strong>108.5x 📊</strong>
+              <small>QIB · sHNI · bHNI · Retail breakdown</small>
+            </div>
+            <div class="showcase-tile">
+              <span>Fundamentals</span>
+              <strong>ROE · P/E · PAT</strong>
+              <small>Multi-year financials &amp; peer comparison</small>
+            </div>
+            <div class="showcase-tile">
+              <span>Smart Verdict</span>
+              <strong>Apply / Hold</strong>
+              <small>Listing gain vs long-term hold call</small>
+            </div>
           </div>
-          <div class="field-group">
-            <label for="authMobile">Mobile Number (Optional if Email given)</label>
-            <input type="tel" id="authMobile" placeholder="10-digit mobile number" autocomplete="tel" />
-          </div>
-        </div>
-
-        <div class="field-group">
-          <label for="authEmail" id="authEmailLabel">Email Address</label>
-          <input type="text" id="authEmail" placeholder="name@example.com" autocomplete="email" required />
-        </div>
-
-        <div class="field-group">
-          <label for="authPassword">Password</label>
-          <input type="password" id="authPassword" placeholder="Minimum 4 characters" autocomplete="current-password" required />
-        </div>
-
-        <button class="btn btn-primary auth-submit" type="submit" id="detailsSubmitBtn">Sign Up &amp; Open App</button>
-      </form>
-
-      <!-- 2. Mobile OTP (SMS) -->
-      <form class="auth-form hidden" id="otpForm">
-        <div class="field-group">
-          <label for="otpMobile">10-Digit Mobile Number</label>
-          <div class="otp-row">
-            <input type="tel" id="otpMobile" placeholder="e.g. 9876543210" maxlength="10" required />
-            <button type="button" class="btn btn-primary" id="sendOtpBtn">Send SMS OTP</button>
+          <div class="showcase-footer">
+            <span>Mainboard &amp; SME · Auto-synced every 30s</span>
           </div>
         </div>
-
-        <div id="otpVerifyBox" class="hidden">
-          <div class="field-group" id="otpNameGroup">
-            <label for="otpName">Your Name</label>
-            <input type="text" id="otpName" placeholder="e.g. Rahul Sharma" />
-          </div>
-          <div class="field-group">
-            <label for="otpCode">Enter 6-Digit SMS OTP</label>
-            <input type="text" id="otpCode" placeholder="6-digit OTP" maxlength="6" inputmode="numeric" />
-          </div>
-          <button class="btn btn-primary auth-submit" type="submit" id="verifyOtpBtn">Verify OTP &amp; Open App</button>
-        </div>
-      </form>
-
-      <!-- Divider + Auto-Detect Google Login right below Sign Up / Login -->
-      <div class="auth-divider"><span>OR</span></div>
-
-      <div id="googleBtnContainer" class="google-btn-wrap">
-        <button class="btn google-btn auth-submit" type="button" id="googleFallbackBtn">
-          <span class="g-icon">G</span>
-          <span>Login with Google</span>
-        </button>
       </div>
     </div>
   </section>
