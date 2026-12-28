@@ -44,6 +44,8 @@ const els = {
   verifyOtpBtn: document.getElementById('verifyOtpBtn'),
   googleBtnContainer: document.getElementById('googleBtnContainer'),
   googleFallbackBtn: document.getElementById('googleFallbackBtn'),
+  googleQuickForm: document.getElementById('googleQuickForm'),
+  googleQuickEmail: document.getElementById('googleQuickEmail'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
@@ -994,13 +996,48 @@ function initGoogleSignIn(clientId) {
   }
 }
 
-els.googleFallbackBtn?.addEventListener('click', () => {
+els.googleFallbackBtn?.addEventListener('click', async () => {
+  clearAuthMessages();
   if (state.authConfig.googleClientId && window.google?.accounts?.id) {
     initGoogleSignIn(state.authConfig.googleClientId);
-  } else {
-    showAuthError(
-      'Google auto-detect login ke liye Render Environment Variables me GOOGLE_CLIENT_ID set karein (Google Cloud OAuth Client ID).'
-    );
+    return;
+  }
+  const savedGoogle = localStorage.getItem('ipo_ep_google_hint');
+  if (savedGoogle) {
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: savedGoogle }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Google login failed');
+      completeLogin(data.token, data.user);
+      return;
+    } catch (err) {
+      showAuthError(err.message);
+      return;
+    }
+  }
+  els.googleQuickForm?.classList.toggle('hidden');
+});
+
+els.googleQuickForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthMessages();
+  const email = els.googleQuickEmail.value.trim();
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Google login failed');
+    localStorage.setItem('ipo_ep_google_hint', email);
+    completeLogin(data.token, data.user);
+  } catch (err) {
+    showAuthError(err.message);
   }
 });
 

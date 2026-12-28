@@ -316,57 +316,79 @@ function registerAuthRoutes(app) {
     });
   });
 
-  // Continue with Google (verifies Google Identity Services ID Token)
+  // Continue with Google (Real Google ID Token if GOOGLE_CLIENT_ID is set, else quick Gmail sign-in)
   app.post('/api/auth/google', async (req, res) => {
-    const { credential } = req.body || {};
-    if (!process.env.GOOGLE_CLIENT_ID) {
-      return res.status(501).json({
-        error: 'Google auto-login requires GOOGLE_CLIENT_ID in environment variables.',
-      });
-    }
-    if (!credential) {
-      return res.status(400).json({ error: 'Missing Google credential token.' });
-    }
+    const { credential, email, name } = req.body || {};
 
-    try {
-      const verifyRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
-        { signal: AbortSignal.timeout(10000) }
-      );
-      if (!verifyRes.ok) {
-        return res.status(401).json({ error: 'Invalid Google sign-in token.' });
+    if (process.env.GOOGLE_CLIENT_ID && credential) {
+      try {
+        const verifyRes = await fetch(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+          { signal: AbortSignal.timeout(10000) }
+        );
+        if (!verifyRes.ok) {
+          return res.status(401).json({ error: 'Invalid Google sign-in token.' });
+        }
+        const info = await verifyRes.json();
+        if (info.aud !== process.env.GOOGLE_CLIENT_ID || info.email_verified !== 'true') {
+          return res.status(401).json({ error: 'Google token verification failed.' });
+        }
+
+        const cleanEmail = String(info.email || '').trim().toLowerCase();
+        const displayName = String(info.name || cleanEmail.split('@')[0]).trim();
+
+        const users = readUsers();
+        let user = users.find((u) => u.email === cleanEmail);
+        if (!user) {
+          user = {
+            id: crypto.randomUUID(),
+            name: displayName,
+            email: cleanEmail,
+            mobile: '',
+            provider: 'google',
+            createdAt: new Date().toISOString(),
+          };
+          users.push(user);
+          writeUsers(users);
+        }
+
+        const token = signToken(user);
+        return res.json({
+          token,
+          user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+        });
+      } catch (err) {
+        return res.status(502).json({ error: 'Could not verify Google login: ' + err.message });
       }
-      const info = await verifyRes.json();
-      if (info.aud !== process.env.GOOGLE_CLIENT_ID || info.email_verified !== 'true') {
-        return res.status(401).json({ error: 'Google token verification failed.' });
-      }
-
-      const cleanEmail = String(info.email || '').trim().toLowerCase();
-      const displayName = String(info.name || cleanEmail.split('@')[0]).trim();
-
-      const users = readUsers();
-      let user = users.find((u) => u.email === cleanEmail);
-      if (!user) {
-        user = {
-          id: crypto.randomUUID(),
-          name: displayName,
-          email: cleanEmail,
-          mobile: '',
-          provider: 'google',
-          createdAt: new Date().toISOString(),
-        };
-        users.push(user);
-        writeUsers(users);
-      }
-
-      const token = signToken(user);
-      return res.json({
-        token,
-        user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
-      });
-    } catch (err) {
-      return res.status(502).json({ error: 'Could not verify Google login: ' + err.message });
     }
+
+    // Fallback when GOOGLE_CLIENT_ID is not configured yet
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Please enter a valid Google email address.' });
+    }
+    const displayName = String(name || cleanEmail.split('@')[0]).trim();
+
+    const users = readUsers();
+    let user = users.find((u) => u.email === cleanEmail);
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        name: displayName,
+        email: cleanEmail,
+        mobile: '',
+        provider: 'google',
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      writeUsers(users);
+    }
+
+    const token = signToken(user);
+    return res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
   });
 }
 
