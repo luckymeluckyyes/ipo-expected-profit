@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <!-- Auth Gate (Claude-style Split Screen) -->
@@ -29,14 +28,6 @@
         <div class="auth-card">
           <div class="auth-error hidden" id="authError"></div>
           <div class="auth-info hidden" id="authInfo"></div>
-
-          <!-- Google Auto-Detect Button -->
-          <div id="googleBtnContainer" class="google-btn-wrap">
-            <button class="auth-pill-btn" type="button" id="googleFallbackBtn">
-              <span class="g-icon">G</span>
-              <span>Continue with Google</span>
-            </button>
-          </div>
 
           <!-- Mobile OTP Button -->
           <button class="auth-pill-btn" type="button" id="toggleOtpBtn">

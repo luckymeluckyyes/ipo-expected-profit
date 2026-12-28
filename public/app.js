@@ -44,8 +44,6 @@ const els = {
   otpName: document.getElementById('otpName'),
   otpCode: document.getElementById('otpCode'),
   verifyOtpBtn: document.getElementById('verifyOtpBtn'),
-  googleBtnContainer: document.getElementById('googleBtnContainer'),
-  googleFallbackBtn: document.getElementById('googleFallbackBtn'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
@@ -988,52 +986,6 @@ els.otpForm.addEventListener('submit', async (e) => {
   }
 });
 
-async function handleGoogleCredential(response) {
-  clearAuthMessages();
-  try {
-    const res = await fetch('/api/auth/google', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential: response.credential }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Google login failed');
-    completeLogin(data.token, data.user);
-  } catch (err) {
-    showAuthError(err.message);
-  }
-}
-
-function initGoogleSignIn(clientId) {
-  if (!clientId || !window.google?.accounts?.id) return;
-  window.google.accounts.id.initialize({
-    client_id: clientId,
-    callback: handleGoogleCredential,
-    auto_select: true,
-  });
-  els.googleBtnContainer.innerHTML = '';
-  window.google.accounts.id.renderButton(els.googleBtnContainer, {
-    theme: 'outline',
-    size: 'large',
-    width: 360,
-    text: 'continue_with',
-  });
-  if (!state.token) {
-    window.google.accounts.id.prompt();
-  }
-}
-
-els.googleFallbackBtn?.addEventListener('click', () => {
-  clearAuthMessages();
-  if (state.authConfig.googleClientId && window.google?.accounts?.id) {
-    initGoogleSignIn(state.authConfig.googleClientId);
-  } else {
-    showAuthError(
-      'Verified Google Sign-In requires GOOGLE_CLIENT_ID in Render Environment Variables (Google Cloud OAuth Web Client ID). Please use Email Verification or Mobile OTP above, or add GOOGLE_CLIENT_ID.'
-    );
-  }
-});
-
 els.logoutBtn.addEventListener('click', logoutUser);
 
 // Auto-refresh every 30s for always-live Expected Profit & Subscription (only when logged in)
@@ -1047,20 +999,8 @@ setInterval(() => {
   }
 }, 1000);
 
-// Load auth config & check existing session on startup
+// Check existing session on startup
 (async function initSession() {
-  try {
-    const cfgRes = await fetch('/api/auth/config');
-    if (cfgRes.ok) {
-      state.authConfig = await cfgRes.json();
-      if (state.authConfig.googleClientId) {
-        setTimeout(() => initGoogleSignIn(state.authConfig.googleClientId), 400);
-      }
-    }
-  } catch {
-    // Ignore config fetch errors
-  }
-
   if (!state.token) return;
   try {
     const res = await fetch('/api/auth/me', { headers: authHeaders() });
