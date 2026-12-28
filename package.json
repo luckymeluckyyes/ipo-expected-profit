@@ -1,13 +1,13 @@
 {
-  "name": "ipo-gmp-tracker",
-  "productName": "IPO GMP Live",
+  "name": "ipo-expected-profit",
+  "productName": "IPO Expected Profit",
   "version": "1.0.0",
-  "description": "Live Indian Mainboard & SME IPO GMP Desktop Tracker",
+  "description": "Live Indian Mainboard & SME IPO Expected Profit Desktop Tracker",
   "main": "electron-main.js",
   "scripts": {
     "start": "node server.js",
     "desktop": "electron .",
-    "build:win": "electron-packager . IPO-GMP-Live --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/dist\""
+    "build:win": "electron-packager . IPO-Expected-Profit --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/dist\""
   },
   "keywords": [],
   "author": "",

@@ -13,7 +13,7 @@ async function createWindow() {
     height: 840,
     minWidth: 900,
     minHeight: 620,
-    title: 'IPO GMP Live — Mainboard & SME Tracker',
+    title: 'IPO Expected Profit — Mainboard & SME Tracker',
     backgroundColor: '#0b0f19',
     autoHideMenuBar: true,
     webPreferences: {
@@ -49,7 +49,7 @@ async function createWindow() {
 }
 
 app.whenReady().then(createWindow).catch((err) => {
-  console.error('Failed to launch IPO GMP Live:', err);
+  console.error('Failed to launch IPO Expected Profit:', err);
   app.quit();
 });
 

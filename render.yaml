@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ipo-gmp-live
+    name: ipo-expected-profit
     runtime: node
     plan: free
     buildCommand: npm install

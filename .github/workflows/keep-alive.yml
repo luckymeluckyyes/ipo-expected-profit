@@ -1,4 +1,4 @@
-name: Keep IPO GMP Live 24/7
+name: Keep IPO Expected Profit Live 24/7
 on:
   schedule:
     # Ping every 10 minutes so Render Free tier never sleeps
@@ -10,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Render Health Endpoint
-        run: curl -fsS https://ipo-gmp-live.onrender.com/api/health || true
+        run: curl -fsS https://ipo-expected-profit.onrender.com/api/health || true

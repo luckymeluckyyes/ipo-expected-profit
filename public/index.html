@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IPO GMP Live — Live GMP &amp; Subscription Tracker</title>
+  <title>IPO Expected Profit Live — Live Expected Profit &amp; Subscription Tracker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -15,8 +15,8 @@
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">₹</div>
         <div>
-          <h1>IPO GMP Live</h1>
-          <p class="brand-sub">Real-Time Mainboard &amp; SME GMP + Subscription</p>
+          <h1>IPO Expected Profit</h1>
+          <p class="brand-sub">Real-Time Mainboard &amp; SME Expected Profit + Subscription</p>
         </div>
       </div>
 
@@ -45,7 +45,7 @@
         <span class="kpi-meta" id="kpiBreakdown">Mainboard + SME</span>
       </article>
       <article class="kpi-card kpi-highlight">
-        <span class="kpi-label">🔥 Top Live GMP</span>
+        <span class="kpi-label">🔥 Top Live Expected Profit</span>
         <strong class="kpi-value" id="kpiTopGmp">—</strong>
         <span class="kpi-meta" id="kpiTopName">Loading...</span>
       </article>
@@ -69,7 +69,7 @@
             🏢 Company Details <span class="tab-count" id="countCompany">0</span>
           </button>
           <button class="tab" data-tab="gmp" role="tab" aria-selected="false">
-            📈 GMP <span class="tab-count" id="countGmp">0</span>
+            📈 Expected Profit <span class="tab-count" id="countGmp">0</span>
           </button>
           <button class="tab" data-tab="subscription" role="tab" aria-selected="false">
             📊 Subscription <span class="tab-count" id="countSub">0</span>
@@ -100,8 +100,8 @@
         </select>
 
         <select id="sortSelect" aria-label="Sort IPOs">
-          <option value="gmpPctDesc">Sort: Highest GMP %</option>
-          <option value="gmpAmtDesc">Sort: Highest GMP (₹)</option>
+          <option value="gmpPctDesc">Sort: Highest Expected Profit %</option>
+          <option value="gmpAmtDesc">Sort: Highest Expected Profit (₹)</option>
           <option value="subDesc">Sort: Highest Subscription (x)</option>
           <option value="sizeDesc">Sort: Largest Issue Size</option>
           <option value="nameAsc">Sort: Name (A → Z)</option>
@@ -117,7 +117,7 @@
       <div class="table-responsive" id="tableContainer">
         <div class="loading-state">
           <div class="spinner"></div>
-          <p>Fetching live IPO GMP &amp; Subscription data...</p>
+          <p>Fetching live IPO Expected Profit &amp; Subscription data...</p>
         </div>
       </div>
     </section>
@@ -125,14 +125,14 @@
     <!-- Legend & Disclaimer -->
     <footer class="footer-note">
       <div class="legend">
-        <span><span class="badge-dot hot"></span> Hot GMP (&ge; 30%)</span>
+        <span><span class="badge-dot hot"></span> Hot Expected Profit (&ge; 30%)</span>
         <span><span class="badge-dot positive"></span> Positive (&gt; 0%)</span>
         <span><span class="badge-dot flat"></span> Flat (0%)</span>
         <span><span class="badge-dot negative"></span> Discount (&lt; 0%)</span>
         <span class="tip-text">💡 Tip: Click any IPO row to open the Lot Profit Calculator</span>
       </div>
       <p class="disclaimer">
-        <strong>SEBI Disclaimer:</strong> Grey Market Premium (GMP) is an unofficial, unregulated indicator based on market sentiment and is subject to rapid change. Always read the official RHP/DRHP and consult a SEBI-registered financial advisor before investing.
+        <strong>SEBI Disclaimer:</strong> Expected Profit estimates are unofficial, unregulated indicators based on market sentiment and are subject to rapid change. Always read the official RHP/DRHP and consult a SEBI-registered financial advisor before investing.
       </p>
     </footer>
   </main>
@@ -155,7 +155,7 @@
           <strong id="modalPrice">—</strong>
         </div>
         <div class="stat-item">
-          <span>Live GMP</span>
+          <span>Live Expected Profit</span>
           <strong id="modalGmp">—</strong>
         </div>
         <div class="stat-item">
@@ -187,7 +187,7 @@
         <div id="modalDynamicContent"></div>
 
         <div class="calculator-box hidden" id="modalCalculatorBox">
-          <h3>🧮 GMP Lot Profit Calculator</h3>
+          <h3>🧮 Expected Profit Lot Calculator</h3>
           <div class="calc-controls">
             <label for="lotCountInput">Number of Lots:</label>
             <div class="lot-stepper">

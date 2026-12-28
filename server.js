@@ -25,7 +25,7 @@ function createApp() {
         });
       }
       return res.status(502).json({
-        error: 'Unable to fetch live IPO GMP & subscription data right now.',
+        error: 'Unable to fetch live IPO Expected Profit & subscription data right now.',
         details: err.message,
       });
     }
@@ -76,7 +76,7 @@ function startServer(port = process.env.PORT || 3000, host = '127.0.0.1') {
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   startServer(port, '0.0.0.0').then(({ port: actualPort }) => {
-    console.log(`IPO GMP Tracker running at http://localhost:${actualPort}`);
+    console.log(`IPO Expected Profit Tracker running at http://localhost:${actualPort}`);
   });
 }
 

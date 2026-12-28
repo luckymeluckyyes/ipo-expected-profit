@@ -147,13 +147,13 @@ function computeVerdict(ipo, details = null) {
 
   // Build Reasons
   if (gmpPct >= 25) {
-    reasons.push(`Strong GMP of +${gmpPct}% (+₹${ipo.gmpAmount}) signals high listing gain potential.`);
+    reasons.push(`Strong Expected Profit of +${gmpPct}% (+₹${ipo.gmpAmount}) signals high listing gain potential.`);
   } else if (gmpPct > 0) {
-    reasons.push(`Positive GMP of +${gmpPct}% (+₹${ipo.gmpAmount}) shows moderate demand.`);
+    reasons.push(`Positive Expected Profit of +${gmpPct}% (+₹${ipo.gmpAmount}) shows moderate demand.`);
   } else if (gmpPct < 0) {
-    reasons.push(`Negative GMP (${gmpPct}%) indicates possible listing discount.`);
+    reasons.push(`Negative Expected Profit (${gmpPct}%) indicates possible listing discount.`);
   } else {
-    reasons.push(`Flat GMP (0%) — limited grey market interest right now.`);
+    reasons.push(`Flat Expected Profit (0%) — limited market premium right now.`);
   }
 
   if (sub !== null) {
@@ -457,7 +457,7 @@ function renderGmpTab(list) {
         <tr>
           <th>Company Name &amp; Status</th>
           <th>Issue Price</th>
-          <th>Live GMP (₹ / %)</th>
+          <th>Live Expected Profit (₹ / %)</th>
           <th>Est. Listing Price</th>
           <th>Est. Profit / Lot</th>
           <th>Open → Close</th>
@@ -646,8 +646,8 @@ function renderModalTab() {
           .join('')}</div></div>`
       : '';
     const gmpHtml = d.gmpRange?.length
-      ? `<div class="detail-section"><h4>GMP Trend Range</h4><div class="kv-grid">${d.gmpRange
-          .map((g) => `<div class="kv-item"><span>${escapeHtml(g.label)}</span><strong>${escapeHtml(g.value)}</strong></div>`)
+      ? `<div class="detail-section"><h4>Expected Profit Trend Range</h4><div class="kv-grid">${d.gmpRange
+          .map((g) => `<div class="kv-item"><span>${escapeHtml(g.label.replace(/GMP/gi, 'Expected Profit'))}</span><strong>${escapeHtml(g.value)}</strong></div>`)
           .join('')}</div></div>`
       : '';
     els.modalDynamicContent.innerHTML = verdictHtml + aboutHtml + valHtml + gmpHtml;
