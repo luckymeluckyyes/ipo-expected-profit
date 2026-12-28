@@ -27,7 +27,6 @@ const els = {
   detailsForm: document.getElementById('detailsForm'),
   tabSignupBtn: document.getElementById('tabSignupBtn'),
   tabLoginBtn: document.getElementById('tabLoginBtn'),
-  toggleOtpBtn: document.getElementById('toggleOtpBtn'),
   signupOnlyFields: document.getElementById('signupOnlyFields'),
   authName: document.getElementById('authName'),
   authMobile: document.getElementById('authMobile'),
@@ -36,14 +35,6 @@ const els = {
   emailOtpGroup: document.getElementById('emailOtpGroup'),
   emailOtpCode: document.getElementById('emailOtpCode'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
-  otpForm: document.getElementById('otpForm'),
-  otpMobile: document.getElementById('otpMobile'),
-  sendOtpBtn: document.getElementById('sendOtpBtn'),
-  otpVerifyBox: document.getElementById('otpVerifyBox'),
-  otpNameGroup: document.getElementById('otpNameGroup'),
-  otpName: document.getElementById('otpName'),
-  otpCode: document.getElementById('otpCode'),
-  verifyOtpBtn: document.getElementById('verifyOtpBtn'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
@@ -869,10 +860,8 @@ function syncAuthUi() {
   els.signupOnlyFields.classList.toggle('hidden', !isSignup);
   els.emailOtpGroup.classList.add('hidden');
   els.emailOtpCode.value = '';
-  els.otpNameGroup.classList.toggle('hidden', !isSignup);
   els.authEmail.placeholder = isSignup ? 'Enter your email' : 'Enter your email or mobile';
   els.detailsSubmitBtn.textContent = isSignup ? 'Send Verification Code' : 'Login with email';
-  els.verifyOtpBtn.textContent = isSignup ? 'Verify OTP & Sign Up' : 'Verify OTP & Login';
   clearAuthMessages();
 }
 
@@ -884,11 +873,6 @@ els.tabSignupBtn.addEventListener('click', () => {
 els.tabLoginBtn.addEventListener('click', () => {
   state.authMode = 'login';
   syncAuthUi();
-});
-
-els.toggleOtpBtn.addEventListener('click', () => {
-  els.otpForm.classList.toggle('hidden');
-  clearAuthMessages();
 });
 
 els.detailsForm.addEventListener('submit', async (e) => {
@@ -938,48 +922,6 @@ els.detailsForm.addEventListener('submit', async (e) => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Authentication failed');
-    completeLogin(data.token, data.user);
-  } catch (err) {
-    showAuthError(err.message);
-  }
-});
-
-els.sendOtpBtn.addEventListener('click', async () => {
-  clearAuthMessages();
-  const mobile = els.otpMobile.value.trim();
-  els.sendOtpBtn.disabled = true;
-  try {
-    const res = await fetch('/api/auth/otp/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to send OTP');
-    els.otpVerifyBox.classList.remove('hidden');
-    showAuthInfo(data.message);
-  } catch (err) {
-    showAuthError(err.message);
-  } finally {
-    els.sendOtpBtn.disabled = false;
-  }
-});
-
-els.otpForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  clearAuthMessages();
-  try {
-    const res = await fetch('/api/auth/otp/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mobile: els.otpMobile.value.trim(),
-        otp: els.otpCode.value.trim(),
-        name: els.otpName.value.trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'OTP verification failed');
     completeLogin(data.token, data.user);
   } catch (err) {
     showAuthError(err.message);
