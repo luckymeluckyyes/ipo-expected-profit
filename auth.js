@@ -1,0 +1,287 @@
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const DATA_DIR = path.join(__dirname, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const TOKEN_SECRET = process.env.AUTH_SECRET || 'ipo-expected-profit-session-key-2026';
+
+// In-memory OTP store: mobile -> { otp, expiresAt }
+const otpStore = new Map();
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(USERS_FILE)) {
+    fs.writeFileSync(USERS_FILE, '[]', 'utf8');
+  }
+}
+
+function readUsers() {
+  try {
+    ensureDataDir();
+    return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
+function writeUsers(users) {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+  } catch {
+    // Ignore write errors on read-only filesystems
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, key] = stored.split(':');
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(key, 'hex');
+  return keyBuf.length === derived.length && crypto.timingSafeEqual(keyBuf, derived);
+}
+
+function signToken(user) {
+  const payload = {
+    id: user.id,
+    name: user.name,
+    email: user.email || '',
+    mobile: user.mobile || '',
+    provider: user.provider,
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000, // 7 days
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (!token || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!payload.exp || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function extractToken(req) {
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return null;
+}
+
+function requireAuth(req, res, next) {
+  const token = extractToken(req);
+  const user = verifyToken(token);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required. Please sign up or log in.' });
+  }
+  req.user = user;
+  next();
+}
+
+function normalizeMobile(mobile) {
+  const digits = String(mobile || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  return digits;
+}
+
+function registerAuthRoutes(app) {
+  // Check current session
+  app.get('/api/auth/me', (req, res) => {
+    const user = verifyToken(extractToken(req));
+    if (!user) return res.status(401).json({ authenticated: false });
+    res.json({ authenticated: true, user });
+  });
+
+  // Sign up with details
+  app.post('/api/auth/signup', (req, res) => {
+    const { name, email, mobile, password } = req.body || {};
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Please enter your full name.' });
+    }
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanMobile = normalizeMobile(mobile);
+    if (!cleanEmail && cleanMobile.length !== 10) {
+      return res.status(400).json({ error: 'Please enter a valid email or 10-digit mobile number.' });
+    }
+    if (!password || password.length < 4) {
+      return res.status(400).json({ error: 'Password must be at least 4 characters.' });
+    }
+
+    const users = readUsers();
+    const existing = users.find(
+      (u) => (cleanEmail && u.email === cleanEmail) || (cleanMobile && u.mobile === cleanMobile)
+    );
+    if (existing) {
+      return res.status(409).json({ error: 'Account already exists. Please use Login.' });
+    }
+
+    const newUser = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      email: cleanEmail,
+      mobile: cleanMobile,
+      passwordHash: hashPassword(password),
+      provider: 'details',
+      createdAt: new Date().toISOString(),
+    };
+    users.push(newUser);
+    writeUsers(users);
+
+    const token = signToken(newUser);
+    res.status(201).json({
+      token,
+      user: { id: newUser.id, name: newUser.name, email: newUser.email, mobile: newUser.mobile, provider: newUser.provider },
+    });
+  });
+
+  // Login with email/mobile + password
+  app.post('/api/auth/login', (req, res) => {
+    const { identifier, password } = req.body || {};
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Email/Mobile and password are required.' });
+    }
+    const cleanId = identifier.trim().toLowerCase();
+    const cleanMob = normalizeMobile(identifier);
+    const users = readUsers();
+    const user = users.find(
+      (u) => (u.email && u.email === cleanId) || (cleanMob && u.mobile === cleanMob)
+    );
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid credentials. New user? Please Sign Up first.' });
+    }
+    const token = signToken(user);
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
+  });
+
+  // Send Mobile OTP
+  app.post('/api/auth/otp/send', async (req, res) => {
+    const mobile = normalizeMobile(req.body?.mobile);
+    if (mobile.length !== 10) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+    }
+    const otp = String(crypto.randomInt(100000, 999999));
+    otpStore.set(mobile, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+
+    // If Fast2SMS API key is configured, send real SMS; otherwise return instant OTP preview
+    if (process.env.FAST2SMS_API_KEY) {
+      try {
+        await fetch('https://www.fast2sms.com/dev/bulkV2', {
+          method: 'POST',
+          headers: {
+            authorization: process.env.FAST2SMS_API_KEY,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            route: 'otp',
+            variables_values: otp,
+            numbers: mobile,
+          }),
+        });
+        return res.json({ sent: true, message: `OTP sent to +91 ${mobile}` });
+      } catch {
+        // Fall through to instant OTP fallback
+      }
+    }
+
+    return res.json({
+      sent: true,
+      message: `OTP generated for +91 ${mobile}`,
+      demoOtp: otp,
+    });
+  });
+
+  // Verify Mobile OTP
+  app.post('/api/auth/otp/verify', (req, res) => {
+    const mobile = normalizeMobile(req.body?.mobile);
+    const otp = String(req.body?.otp || '').trim();
+    const name = (req.body?.name || '').trim();
+
+    const record = otpStore.get(mobile);
+    if (!record || record.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'OTP expired or not requested. Please resend OTP.' });
+    }
+    if (record.otp !== otp) {
+      return res.status(400).json({ error: 'Incorrect OTP. Please try again.' });
+    }
+    otpStore.delete(mobile);
+
+    const users = readUsers();
+    let user = users.find((u) => u.mobile === mobile);
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        name: name || `User ${mobile.slice(-4)}`,
+        email: '',
+        mobile,
+        provider: 'mobile-otp',
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      writeUsers(users);
+    }
+
+    const token = signToken(user);
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
+  });
+
+  // Continue with Google
+  app.post('/api/auth/google', (req, res) => {
+    const { email, name } = req.body || {};
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Please enter a valid Google email address.' });
+    }
+    const displayName = (name || cleanEmail.split('@')[0]).trim();
+
+    const users = readUsers();
+    let user = users.find((u) => u.email === cleanEmail);
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        name: displayName,
+        email: cleanEmail,
+        mobile: '',
+        provider: 'google',
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      writeUsers(users);
+    }
+
+    const token = signToken(user);
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
+  });
+}
+
+module.exports = { registerAuthRoutes, requireAuth };

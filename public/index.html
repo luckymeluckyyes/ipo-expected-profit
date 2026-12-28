@@ -10,6 +10,100 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Auth Gate (Shown before opening the site) -->
+  <section class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo" aria-hidden="true">₹</div>
+        <div>
+          <h1>IPO Expected Profit</h1>
+          <p class="brand-sub">Sign up or login to access Live Expected Profit &amp; Subscription</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="details" type="button">📝 Details</button>
+        <button class="auth-tab" data-auth-tab="otp" type="button">📱 Mobile OTP</button>
+        <button class="auth-tab" data-auth-tab="google" type="button">🔵 Google</button>
+      </div>
+
+      <div class="auth-error hidden" id="authError"></div>
+      <div class="auth-info hidden" id="authInfo"></div>
+
+      <!-- 1. Details Sign Up / Login -->
+      <form class="auth-form" id="detailsForm">
+        <div class="auth-mode-switch">
+          <button type="button" class="mode-btn active" id="modeSignupBtn">Create Account (Sign Up)</button>
+          <button type="button" class="mode-btn" id="modeLoginBtn">Already Registered? Login</button>
+        </div>
+
+        <div id="signupOnlyFields">
+          <div class="field-group">
+            <label for="authName">Full Name</label>
+            <input type="text" id="authName" placeholder="e.g. Rahul Sharma" autocomplete="name" />
+          </div>
+          <div class="field-group">
+            <label for="authMobile">Mobile Number (Optional if Email given)</label>
+            <input type="tel" id="authMobile" placeholder="10-digit mobile number" autocomplete="tel" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="authEmail" id="authEmailLabel">Email Address</label>
+          <input type="text" id="authEmail" placeholder="name@example.com" autocomplete="email" required />
+        </div>
+
+        <div class="field-group">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" placeholder="Minimum 4 characters" autocomplete="current-password" required />
+        </div>
+
+        <button class="btn btn-primary auth-submit" type="submit" id="detailsSubmitBtn">Sign Up &amp; Open App</button>
+      </form>
+
+      <!-- 2. Mobile OTP -->
+      <form class="auth-form hidden" id="otpForm">
+        <div class="field-group">
+          <label for="otpMobile">10-Digit Mobile Number</label>
+          <div class="otp-row">
+            <input type="tel" id="otpMobile" placeholder="e.g. 9876543210" maxlength="10" required />
+            <button type="button" class="btn btn-primary" id="sendOtpBtn">Send OTP</button>
+          </div>
+        </div>
+
+        <div id="otpVerifyBox" class="hidden">
+          <div class="field-group">
+            <label for="otpName">Your Name (for new signup)</label>
+            <input type="text" id="otpName" placeholder="e.g. Rahul Sharma" />
+          </div>
+          <div class="field-group">
+            <label for="otpCode">Enter 6-Digit OTP</label>
+            <input type="text" id="otpCode" placeholder="6-digit OTP" maxlength="6" inputmode="numeric" />
+          </div>
+          <button class="btn btn-primary auth-submit" type="submit" id="verifyOtpBtn">Verify OTP &amp; Open App</button>
+        </div>
+      </form>
+
+      <!-- 3. Google Sign-In -->
+      <form class="auth-form hidden" id="googleForm">
+        <div class="field-group">
+          <label for="googleEmail">Google Email Address</label>
+          <input type="email" id="googleEmail" placeholder="yourname@gmail.com" required />
+        </div>
+        <div class="field-group">
+          <label for="googleName">Display Name</label>
+          <input type="text" id="googleName" placeholder="e.g. Rahul Sharma" />
+        </div>
+        <button class="btn google-btn auth-submit" type="submit" id="googleSubmitBtn">
+          <span class="g-icon">G</span>
+          <span>Continue with Google</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Protected App Shell -->
+  <div id="appShell" class="hidden">
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
@@ -29,6 +123,8 @@
           <span class="btn-icon" id="refreshIcon">↻</span>
           <span>Refresh Now</span>
         </button>
+        <div class="user-pill" id="userBadge">👤 User</div>
+        <button class="btn btn-ghost" id="logoutBtn" type="button" title="Logout">Logout</button>
         <button class="btn btn-ghost" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle Dark/Light mode">
           ☀️
         </button>
@@ -216,6 +312,8 @@
       </div>
     </div>
   </div>
+
+  </div><!-- /#appShell -->
 
   <script src="app.js"></script>
 </body>

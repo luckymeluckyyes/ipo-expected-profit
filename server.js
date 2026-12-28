@@ -1,15 +1,18 @@
 const express = require('express');
 const path = require('path');
 const { fetchIpoData, fetchIpoDetails } = require('./scraper');
+const { registerAuthRoutes, requireAuth } = require('./auth');
 
 function createApp() {
   const app = express();
   let lastKnownData = null;
   const detailsCache = new Map();
 
+  app.use(express.json());
   app.use(express.static(path.join(__dirname, 'public')));
+  registerAuthRoutes(app);
 
-  app.get('/api/ipos', async (_req, res) => {
+  app.get('/api/ipos', requireAuth, async (_req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     try {
       const data = await fetchIpoData();
@@ -31,7 +34,7 @@ function createApp() {
     }
   });
 
-  app.get('/api/ipo-details', async (req, res) => {
+  app.get('/api/ipo-details', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const detailUrl = req.query.url;
     if (!detailUrl) {

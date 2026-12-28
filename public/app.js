@@ -1,6 +1,10 @@
 const AUTO_REFRESH_SECONDS = 30;
+const TOKEN_KEY = 'ipo_ep_token';
 
 const state = {
+  token: localStorage.getItem(TOKEN_KEY) || '',
+  user: null,
+  authMode: 'signup', // 'signup' | 'login'
   data: null,
   activeTab: 'company', // 'company' | 'gmp' | 'subscription'
   boardFilter: 'all', // 'all' | 'Mainboard' | 'SME'
@@ -14,6 +18,31 @@ const state = {
 };
 
 const els = {
+  authGate: document.getElementById('authGate'),
+  appShell: document.getElementById('appShell'),
+  authError: document.getElementById('authError'),
+  authInfo: document.getElementById('authInfo'),
+  detailsForm: document.getElementById('detailsForm'),
+  modeSignupBtn: document.getElementById('modeSignupBtn'),
+  modeLoginBtn: document.getElementById('modeLoginBtn'),
+  signupOnlyFields: document.getElementById('signupOnlyFields'),
+  authName: document.getElementById('authName'),
+  authMobile: document.getElementById('authMobile'),
+  authEmail: document.getElementById('authEmail'),
+  authEmailLabel: document.getElementById('authEmailLabel'),
+  authPassword: document.getElementById('authPassword'),
+  detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
+  otpForm: document.getElementById('otpForm'),
+  otpMobile: document.getElementById('otpMobile'),
+  sendOtpBtn: document.getElementById('sendOtpBtn'),
+  otpVerifyBox: document.getElementById('otpVerifyBox'),
+  otpName: document.getElementById('otpName'),
+  otpCode: document.getElementById('otpCode'),
+  googleForm: document.getElementById('googleForm'),
+  googleEmail: document.getElementById('googleEmail'),
+  googleName: document.getElementById('googleName'),
+  userBadge: document.getElementById('userBadge'),
+  logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
   refreshBtn: document.getElementById('refreshBtn'),
   refreshIcon: document.getElementById('refreshIcon'),
@@ -245,12 +274,61 @@ function getFilteredList() {
   return list;
 }
 
+function authHeaders() {
+  return state.token ? { Authorization: `Bearer ${state.token}` } : {};
+}
+
+function showAuthError(msg) {
+  els.authError.textContent = msg;
+  els.authError.classList.remove('hidden');
+  els.authInfo.classList.add('hidden');
+}
+
+function showAuthInfo(msg) {
+  els.authInfo.textContent = msg;
+  els.authInfo.classList.remove('hidden');
+  els.authError.classList.add('hidden');
+}
+
+function clearAuthMessages() {
+  els.authError.classList.add('hidden');
+  els.authInfo.classList.add('hidden');
+}
+
+function completeLogin(token, user) {
+  state.token = token;
+  state.user = user;
+  localStorage.setItem(TOKEN_KEY, token);
+  els.userBadge.textContent = `👤 ${user.name || 'User'}`;
+  els.authGate.classList.add('hidden');
+  els.appShell.classList.remove('hidden');
+  loadIpos();
+}
+
+function logoutUser() {
+  state.token = '';
+  state.user = null;
+  state.data = null;
+  localStorage.removeItem(TOKEN_KEY);
+  els.appShell.classList.add('hidden');
+  els.authGate.classList.remove('hidden');
+  clearAuthMessages();
+}
+
 async function loadIpos() {
+  if (!state.token) return;
   els.refreshIcon.classList.add('spin');
   els.refreshBtn.disabled = true;
 
   try {
-    const res = await fetch(`/api/ipos?_t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`/api/ipos?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: authHeaders(),
+    });
+    if (res.status === 401) {
+      logoutUser();
+      return;
+    }
     const json = await res.json();
 
     if (!res.ok) {
@@ -575,8 +653,13 @@ async function loadSelectedIpoDetails(detailUrl) {
   try {
     const res = await fetch(`/api/ipo-details?url=${encodeURIComponent(detailUrl)}&_t=${Date.now()}`, {
       cache: 'no-store',
+      headers: authHeaders(),
       signal: AbortSignal.timeout(30000),
     });
+    if (res.status === 401) {
+      logoutUser();
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.selectedDetails = await res.json();
   } catch (err) {
@@ -771,8 +854,140 @@ els.lotPlusBtn.addEventListener('click', () => {
 
 els.lotCountInput.addEventListener('input', updateCalculator);
 
-// Auto-refresh every 30s for always-live GMP & Subscription
+// Auth Gate Listeners
+document.querySelectorAll('.auth-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.auth-tab').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    clearAuthMessages();
+    const tab = btn.dataset.authTab;
+    els.detailsForm.classList.toggle('hidden', tab !== 'details');
+    els.otpForm.classList.toggle('hidden', tab !== 'otp');
+    els.googleForm.classList.toggle('hidden', tab !== 'google');
+  });
+});
+
+els.modeSignupBtn.addEventListener('click', () => {
+  state.authMode = 'signup';
+  els.modeSignupBtn.classList.add('active');
+  els.modeLoginBtn.classList.remove('active');
+  els.signupOnlyFields.classList.remove('hidden');
+  els.authEmailLabel.textContent = 'Email Address';
+  els.authEmail.placeholder = 'name@example.com';
+  els.detailsSubmitBtn.textContent = 'Sign Up & Open App';
+  clearAuthMessages();
+});
+
+els.modeLoginBtn.addEventListener('click', () => {
+  state.authMode = 'login';
+  els.modeLoginBtn.classList.add('active');
+  els.modeSignupBtn.classList.remove('active');
+  els.signupOnlyFields.classList.add('hidden');
+  els.authEmailLabel.textContent = 'Email or Mobile Number';
+  els.authEmail.placeholder = 'Registered email or mobile';
+  els.detailsSubmitBtn.textContent = 'Login & Open App';
+  clearAuthMessages();
+});
+
+els.detailsForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthMessages();
+  const isSignup = state.authMode === 'signup';
+  const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
+  const body = isSignup
+    ? {
+        name: els.authName.value,
+        email: els.authEmail.value,
+        mobile: els.authMobile.value,
+        password: els.authPassword.value,
+      }
+    : {
+        identifier: els.authEmail.value,
+        password: els.authPassword.value,
+      };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Authentication failed');
+    completeLogin(data.token, data.user);
+  } catch (err) {
+    showAuthError(err.message);
+  }
+});
+
+els.sendOtpBtn.addEventListener('click', async () => {
+  clearAuthMessages();
+  const mobile = els.otpMobile.value.trim();
+  try {
+    const res = await fetch('/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mobile }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to send OTP');
+    els.otpVerifyBox.classList.remove('hidden');
+    showAuthInfo(
+      data.demoOtp
+        ? `${data.message}. Your verification OTP is: ${data.demoOtp}`
+        : data.message
+    );
+  } catch (err) {
+    showAuthError(err.message);
+  }
+});
+
+els.otpForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthMessages();
+  try {
+    const res = await fetch('/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mobile: els.otpMobile.value.trim(),
+        otp: els.otpCode.value.trim(),
+        name: els.otpName.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'OTP verification failed');
+    completeLogin(data.token, data.user);
+  } catch (err) {
+    showAuthError(err.message);
+  }
+});
+
+els.googleForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthMessages();
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: els.googleEmail.value.trim(),
+        name: els.googleName.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Google sign-in failed');
+    completeLogin(data.token, data.user);
+  } catch (err) {
+    showAuthError(err.message);
+  }
+});
+
+els.logoutBtn.addEventListener('click', logoutUser);
+
+// Auto-refresh every 30s for always-live Expected Profit & Subscription (only when logged in)
 setInterval(() => {
+  if (!state.token) return;
   state.countdown -= 1;
   if (state.countdown <= 0) {
     loadIpos();
@@ -781,5 +996,15 @@ setInterval(() => {
   }
 }, 1000);
 
-// Initial Live Load
-loadIpos();
+// Check existing session on startup
+(async function initSession() {
+  if (!state.token) return;
+  try {
+    const res = await fetch('/api/auth/me', { headers: authHeaders() });
+    if (!res.ok) throw new Error('Session expired');
+    const data = await res.json();
+    completeLogin(state.token, data.user);
+  } catch {
+    logoutUser();
+  }
+})();
