@@ -42,8 +42,10 @@ async function ensurePgTable() {
         password_hash TEXT,
         email_verified BOOLEAN DEFAULT TRUE,
         provider TEXT DEFAULT 'details',
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_login_at TIMESTAMPTZ
       );
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
     `);
   }
   await pgInitPromise;
@@ -158,6 +160,21 @@ async function updateUserPassword(cleanEmail, newPasswordHash) {
   const idx = users.findIndex((u) => u.email === cleanEmail);
   if (idx !== -1) {
     users[idx].passwordHash = newPasswordHash;
+    writeUsersFile(users);
+  }
+}
+
+async function touchLastLogin(userId) {
+  const now = new Date().toISOString();
+  const pool = await ensurePgTable();
+  if (pool) {
+    await pool.query('UPDATE users SET last_login_at = $1 WHERE id = $2', [now, userId]);
+    return;
+  }
+  const users = readUsersFile();
+  const idx = users.findIndex((u) => u.id === userId);
+  if (idx !== -1) {
+    users[idx].lastLoginAt = now;
     writeUsersFile(users);
   }
 }
@@ -399,13 +416,17 @@ function registerAuthRoutes(app) {
   app.post('/api/auth/signup', async (req, res) => {
     try {
       const { name, email, mobile, password, emailOtp } = req.body || {};
-      if (!name || !name.trim()) {
-        return res.status(400).json({ error: 'Please enter your full name.' });
+      if (!name || name.trim().length < 2) {
+        return res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
       }
       const cleanEmail = (email || '').trim().toLowerCase();
-      const cleanMobile = normalizeMobile(mobile);
+      const rawMobile = String(mobile || '').trim();
+      const cleanMobile = normalizeMobile(rawMobile);
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      if (rawMobile && cleanMobile.length !== 10) {
+        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
       }
       if (!password || password.length < 4) {
         return res.status(400).json({ error: 'Password must be at least 4 characters.' });
@@ -447,19 +468,30 @@ function registerAuthRoutes(app) {
     }
   });
 
-  // Login with email/mobile + password
+  // Login with email/mobile + password (specific validation for username vs password)
   app.post('/api/auth/login', async (req, res) => {
     try {
       const { identifier, password } = req.body || {};
-      if (!identifier || !password) {
-        return res.status(400).json({ error: 'Email/Mobile and password are required.' });
+      const cleanId = String(identifier || '').trim().toLowerCase();
+      if (!cleanId) {
+        return res.status(400).json({ error: 'Please enter your registered email or mobile number.' });
       }
-      const cleanId = identifier.trim().toLowerCase();
-      const cleanMob = normalizeMobile(identifier);
+      if (!password) {
+        return res.status(400).json({ error: 'Please enter your password.' });
+      }
+      const cleanMob = normalizeMobile(cleanId);
       const user = await findUserByEmailOrMobile(cleanId, cleanMob);
-      if (!user || !verifyPassword(password, user.passwordHash)) {
-        return res.status(401).json({ error: 'Invalid credentials. New user? Please Sign Up first.' });
+      if (!user) {
+        return res.status(404).json({
+          error: 'No account found with this email or mobile. Please check your username or Sign Up first.',
+        });
       }
+      if (!verifyPassword(password, user.passwordHash)) {
+        return res.status(401).json({
+          error: 'Incorrect password. Please try again or use "Forgot password?".',
+        });
+      }
+      await touchLastLogin(user.id);
       const token = signToken(user);
       return res.json({
         token,
@@ -525,6 +557,7 @@ function registerAuthRoutes(app) {
         await updateUserPassword(cleanEmail, hashPassword(newPassword));
       }
 
+      await touchLastLogin(user.id);
       const token = signToken(user);
       return res.json({
         token,
