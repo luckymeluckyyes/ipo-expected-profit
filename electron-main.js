@@ -5,6 +5,7 @@ let mainWindow = null;
 let localServer = null;
 
 async function createWindow() {
+  process.env.USER_DATA_DIR = app.getPath('userData');
   const { server, port } = await startServer(0, '127.0.0.1');
   localServer = server;
 
