@@ -1021,6 +1021,27 @@ td {
   padding: 8px 12px;
 }
 
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 10px;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: #93c5fd;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  font-family: inherit;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
 .auth-mode-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;

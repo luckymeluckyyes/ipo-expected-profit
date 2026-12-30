@@ -34,6 +34,15 @@ const els = {
   authPassword: document.getElementById('authPassword'),
   emailOtpGroup: document.getElementById('emailOtpGroup'),
   emailOtpCode: document.getElementById('emailOtpCode'),
+  forgotRow: document.getElementById('forgotRow'),
+  forgotBtn: document.getElementById('forgotBtn'),
+  forgotForm: document.getElementById('forgotForm'),
+  forgotEmail: document.getElementById('forgotEmail'),
+  forgotVerifyBox: document.getElementById('forgotVerifyBox'),
+  forgotOtpCode: document.getElementById('forgotOtpCode'),
+  forgotNewPassword: document.getElementById('forgotNewPassword'),
+  forgotSubmitBtn: document.getElementById('forgotSubmitBtn'),
+  backToLoginBtn: document.getElementById('backToLoginBtn'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
   userBadge: document.getElementById('userBadge'),
   logoutBtn: document.getElementById('logoutBtn'),
@@ -848,22 +857,89 @@ els.lotPlusBtn.addEventListener('click', () => {
 
 els.lotCountInput.addEventListener('input', updateCalculator);
 
-// Auth Gate Listeners (Claude-style Split Layout + Verified Sign Up / Login + OTP + Google)
+// Auth Gate Listeners (Claude-style Split Layout + Verified Sign Up / Login + Forgot Password)
 let emailOtpSent = false;
+let forgotOtpSent = false;
 
 function syncAuthUi() {
   const isSignup = state.authMode === 'signup';
   emailOtpSent = false;
+  forgotOtpSent = false;
   els.tabSignupBtn.classList.toggle('active', isSignup);
   els.tabLoginBtn.classList.toggle('active', !isSignup);
 
+  els.detailsForm.classList.remove('hidden');
+  els.forgotForm.classList.add('hidden');
+  els.forgotVerifyBox.classList.add('hidden');
+  els.forgotOtpCode.value = '';
+  els.forgotNewPassword.value = '';
+  els.forgotSubmitBtn.textContent = 'Send Verification Code';
+
   els.signupOnlyFields.classList.toggle('hidden', !isSignup);
+  els.forgotRow.classList.toggle('hidden', isSignup);
   els.emailOtpGroup.classList.add('hidden');
   els.emailOtpCode.value = '';
   els.authEmail.placeholder = isSignup ? 'Enter your email' : 'Enter your email or mobile';
   els.detailsSubmitBtn.textContent = isSignup ? 'Send Verification Code' : 'Login with email';
   clearAuthMessages();
 }
+
+els.forgotBtn.addEventListener('click', () => {
+  clearAuthMessages();
+  forgotOtpSent = false;
+  els.detailsForm.classList.add('hidden');
+  els.forgotForm.classList.remove('hidden');
+  els.forgotVerifyBox.classList.add('hidden');
+  els.forgotEmail.value = els.authEmail.value.includes('@') ? els.authEmail.value.trim() : '';
+  els.forgotSubmitBtn.textContent = 'Send Verification Code';
+});
+
+els.backToLoginBtn.addEventListener('click', () => {
+  state.authMode = 'login';
+  syncAuthUi();
+});
+
+els.forgotForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthMessages();
+  const email = els.forgotEmail.value.trim();
+
+  if (!forgotOtpSent) {
+    try {
+      const res = await fetch('/api/auth/forgot-password/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send verification code');
+      forgotOtpSent = true;
+      els.forgotVerifyBox.classList.remove('hidden');
+      els.forgotSubmitBtn.textContent = 'Verify Code & Login';
+      showAuthInfo(data.message);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/auth/forgot-password/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        otp: els.forgotOtpCode.value.trim(),
+        newPassword: els.forgotNewPassword.value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Verification failed');
+    completeLogin(data.token, data.user);
+  } catch (err) {
+    showAuthError(err.message);
+  }
+});
 
 els.tabSignupBtn.addEventListener('click', () => {
   state.authMode = 'signup';

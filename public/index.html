@@ -54,11 +54,34 @@
               <input type="password" id="authPassword" placeholder="Enter password (min 4 chars)" autocomplete="current-password" required />
             </div>
 
+            <div class="forgot-row hidden" id="forgotRow">
+              <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
+            </div>
+
             <div class="field-group hidden" id="emailOtpGroup">
               <input type="text" id="emailOtpCode" placeholder="Enter 6-digit email verification code" maxlength="6" inputmode="numeric" />
             </div>
 
             <button class="auth-white-btn" type="submit" id="detailsSubmitBtn">Send Verification Code</button>
+          </form>
+
+          <!-- Forgot Password / OTP Login Form -->
+          <form class="auth-form hidden" id="forgotForm">
+            <div class="field-group">
+              <input type="email" id="forgotEmail" placeholder="Enter your registered email" autocomplete="email" required />
+            </div>
+            <div id="forgotVerifyBox" class="hidden">
+              <div class="field-group">
+                <input type="text" id="forgotOtpCode" placeholder="Enter 6-digit verification code" maxlength="6" inputmode="numeric" />
+              </div>
+              <div class="field-group">
+                <input type="password" id="forgotNewPassword" placeholder="New password (optional, min 4 chars)" autocomplete="new-password" />
+              </div>
+            </div>
+            <button class="auth-white-btn" type="submit" id="forgotSubmitBtn">Send Verification Code</button>
+            <div class="forgot-row">
+              <button type="button" class="link-btn" id="backToLoginBtn">← Back to Login</button>
+            </div>
           </form>
         </div>
       </div>

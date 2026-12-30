@@ -9,6 +9,7 @@ const TOKEN_SECRET = process.env.AUTH_SECRET || 'ipo-expected-profit-session-key
 // In-memory OTP stores: mobile -> { otp, expiresAt }, email -> { otp, expiresAt }
 const otpStore = new Map();
 const emailOtpStore = new Map();
+const forgotOtpStore = new Map();
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -253,7 +254,7 @@ function registerAuthRoutes(app) {
     }
     const users = readUsers();
     if (users.some((u) => u.email === cleanEmail)) {
-      return res.status(409).json({ error: 'Email already registered. Please use Login.' });
+      return res.status(409).json({ error: 'This email is already registered. Please Login or use Forgot Password.' });
     }
 
     const otp = String(crypto.randomInt(100000, 999999));
@@ -351,6 +352,72 @@ function registerAuthRoutes(app) {
     });
   });
 
+  // Forgot Password: Send 6-digit OTP to registered email
+  app.post('/api/auth/forgot-password/send', async (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter your registered email address.' });
+    }
+    const users = readUsers();
+    const user = users.find((u) => u.email === cleanEmail);
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email. Please Sign Up first.' });
+    }
+
+    if (!hasEmailProvider()) {
+      return res.status(503).json({ error: 'Email service is not configured yet.' });
+    }
+
+    const otp = String(crypto.randomInt(100000, 999999));
+    forgotOtpStore.set(cleanEmail, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+
+    try {
+      await sendEmailOtp(cleanEmail, otp);
+      return res.json({
+        sent: true,
+        message: `Verification code sent to ${cleanEmail}. Check your inbox.`,
+      });
+    } catch (err) {
+      return res.status(502).json({ error: `Failed to send verification email: ${err.message}` });
+    }
+  });
+
+  // Forgot Password: Verify OTP, optionally update password, and log user in
+  app.post('/api/auth/forgot-password/verify', (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const otp = String(req.body?.otp || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+
+    const record = forgotOtpStore.get(cleanEmail);
+    if (!record || record.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'Verification code expired or not requested. Please resend.' });
+    }
+    if (record.otp !== otp) {
+      return res.status(400).json({ error: 'Incorrect verification code.' });
+    }
+    forgotOtpStore.delete(cleanEmail);
+
+    const users = readUsers();
+    const idx = users.findIndex((u) => u.email === cleanEmail);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    if (newPassword) {
+      if (newPassword.length < 4) {
+        return res.status(400).json({ error: 'New password must be at least 4 characters.' });
+      }
+      users[idx].passwordHash = hashPassword(newPassword);
+      writeUsers(users);
+    }
+
+    const user = users[idx];
+    const token = signToken(user);
+    return res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
+  });
+
   // Send Mobile OTP via SMS
   app.post('/api/auth/otp/send', async (req, res) => {
     const mobile = normalizeMobile(req.body?.mobile);
@@ -412,6 +479,72 @@ function registerAuthRoutes(app) {
 
     const token = signToken(user);
     res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
+    });
+  });
+
+  // Forgot Password: Send 6-digit OTP to registered email
+  app.post('/api/auth/forgot-password/send', async (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter your registered email address.' });
+    }
+    const users = readUsers();
+    const user = users.find((u) => u.email === cleanEmail);
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email. Please Sign Up first.' });
+    }
+
+    if (!hasEmailProvider()) {
+      return res.status(503).json({ error: 'Email service is not configured yet.' });
+    }
+
+    const otp = String(crypto.randomInt(100000, 999999));
+    forgotOtpStore.set(cleanEmail, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+
+    try {
+      await sendEmailOtp(cleanEmail, otp);
+      return res.json({
+        sent: true,
+        message: `Verification code sent to ${cleanEmail}. Check your inbox.`,
+      });
+    } catch (err) {
+      return res.status(502).json({ error: `Failed to send verification email: ${err.message}` });
+    }
+  });
+
+  // Forgot Password: Verify OTP, optionally update password, and log user in
+  app.post('/api/auth/forgot-password/verify', (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const otp = String(req.body?.otp || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+
+    const record = forgotOtpStore.get(cleanEmail);
+    if (!record || record.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'Verification code expired or not requested. Please resend.' });
+    }
+    if (record.otp !== otp) {
+      return res.status(400).json({ error: 'Incorrect verification code.' });
+    }
+    forgotOtpStore.delete(cleanEmail);
+
+    const users = readUsers();
+    const idx = users.findIndex((u) => u.email === cleanEmail);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    if (newPassword) {
+      if (newPassword.length < 4) {
+        return res.status(400).json({ error: 'New password must be at least 4 characters.' });
+      }
+      users[idx].passwordHash = hashPassword(newPassword);
+      writeUsers(users);
+    }
+
+    const user = users[idx];
+    const token = signToken(user);
+    return res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile, provider: user.provider },
     });
