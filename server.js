@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const { fetchIpoData, fetchIpoDetails } = require('./scraper');
 const { registerAuthRoutes, requireAuth } = require('./auth');
+const { registerSupportRoutes } = require('./support');
 
 function createApp() {
   const app = express();
@@ -11,6 +12,7 @@ function createApp() {
   app.use(express.json());
   app.use(express.static(path.join(__dirname, 'public')));
   registerAuthRoutes(app);
+  registerSupportRoutes(app, requireAuth);
 
   app.get('/api/ipos', requireAuth, async (_req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

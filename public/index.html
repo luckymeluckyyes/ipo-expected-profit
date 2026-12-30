@@ -141,6 +141,9 @@
           <span class="btn-icon" id="refreshIcon">↻</span>
           <span>Refresh Now</span>
         </button>
+        <button class="btn" id="supportBtn" type="button" title="Feedback & Help">
+          <span>💬 Feedback &amp; Help</span>
+        </button>
         <div class="user-pill" id="userBadge">👤 User</div>
         <button class="btn btn-logout" id="logoutBtn" type="button" title="Logout">⎋ Logout</button>
         <button class="btn btn-ghost" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle Dark/Light mode">
@@ -327,6 +330,66 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feedback & Help Modal -->
+  <div class="modal-backdrop hidden" id="supportModal" role="dialog" aria-modal="true" aria-labelledby="supportModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span class="pill pill-mb" id="supportRoleBadge">Support Center</span>
+          <h2 id="supportModalTitle">Feedback &amp; Help</h2>
+          <p class="modal-sub">Share feedback, report an issue, and view replies</p>
+        </div>
+        <button class="modal-close" id="supportCloseBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab active" data-support-tab="feedback" type="button">⭐ Give Feedback</button>
+        <button class="modal-tab" data-support-tab="help" type="button">🛠️ Help / Report Issue</button>
+        <button class="modal-tab" data-support-tab="messages" type="button">📬 Messages &amp; Replies <span class="tab-count" id="supportCount">0</span></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="auth-error hidden" id="supportError"></div>
+        <div class="auth-info hidden" id="supportSuccess"></div>
+
+        <!-- Tab 1: Give Feedback -->
+        <form id="feedbackForm" class="support-form">
+          <div class="field-group">
+            <label for="feedbackRating">Your Rating</label>
+            <select id="feedbackRating">
+              <option value="5">⭐⭐⭐⭐⭐ (5/5 — Excellent)</option>
+              <option value="4">⭐⭐⭐⭐ (4/5 — Good)</option>
+              <option value="3">⭐⭐⭐ (3/5 — Average)</option>
+              <option value="2">⭐⭐ (2/5 — Needs Improvement)</option>
+              <option value="1">⭐ (1/5 — Poor)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="feedbackMsg">Your Feedback</label>
+            <textarea id="feedbackMsg" rows="4" placeholder="Write your feedback or feature suggestion..." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Submit Feedback</button>
+        </form>
+
+        <!-- Tab 2: Help / Report Issue -->
+        <form id="helpForm" class="support-form hidden">
+          <div class="field-group">
+            <label for="helpSubject">Issue Subject</label>
+            <input type="text" id="helpSubject" placeholder="e.g. IPO data not loading / Login issue" required />
+          </div>
+          <div class="field-group">
+            <label for="helpMsg">Describe Your Issue</label>
+            <textarea id="helpMsg" rows="4" placeholder="Explain the issue in detail so we can help you..." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Submit Issue</button>
+        </form>
+
+        <!-- Tab 3: Messages & Admin Replies -->
+        <div id="supportMessagesBox" class="hidden"></div>
       </div>
     </div>
   </div>

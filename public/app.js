@@ -45,6 +45,20 @@ const els = {
   backToLoginBtn: document.getElementById('backToLoginBtn'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
   userBadge: document.getElementById('userBadge'),
+  supportBtn: document.getElementById('supportBtn'),
+  supportModal: document.getElementById('supportModal'),
+  supportCloseBtn: document.getElementById('supportCloseBtn'),
+  supportRoleBadge: document.getElementById('supportRoleBadge'),
+  supportCount: document.getElementById('supportCount'),
+  supportError: document.getElementById('supportError'),
+  supportSuccess: document.getElementById('supportSuccess'),
+  feedbackForm: document.getElementById('feedbackForm'),
+  feedbackRating: document.getElementById('feedbackRating'),
+  feedbackMsg: document.getElementById('feedbackMsg'),
+  helpForm: document.getElementById('helpForm'),
+  helpSubject: document.getElementById('helpSubject'),
+  helpMsg: document.getElementById('helpMsg'),
+  supportMessagesBox: document.getElementById('supportMessagesBox'),
   logoutBtn: document.getElementById('logoutBtn'),
   lastUpdatedText: document.getElementById('lastUpdatedText'),
   refreshBtn: document.getElementById('refreshBtn'),
@@ -1005,6 +1019,169 @@ els.detailsForm.addEventListener('submit', async (e) => {
 });
 
 els.logoutBtn.addEventListener('click', logoutUser);
+
+// Feedback & Help Center
+let activeSupportTab = 'feedback';
+
+function clearSupportNotices() {
+  els.supportError.classList.add('hidden');
+  els.supportSuccess.classList.add('hidden');
+}
+
+function switchSupportTab(tab) {
+  activeSupportTab = tab;
+  clearSupportNotices();
+  document.querySelectorAll('[data-support-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.supportTab === tab);
+  });
+  els.feedbackForm.classList.toggle('hidden', tab !== 'feedback');
+  els.helpForm.classList.toggle('hidden', tab !== 'help');
+  els.supportMessagesBox.classList.toggle('hidden', tab !== 'messages');
+  if (tab === 'messages') loadSupportItems();
+}
+
+async function loadSupportItems() {
+  els.supportMessagesBox.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Loading messages...</p></div>`;
+  try {
+    const res = await fetch('/api/support', { headers: authHeaders(), cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not load messages');
+
+    els.supportCount.textContent = data.items.length;
+    els.supportRoleBadge.textContent = data.isAdmin ? 'Admin Mode (Can Reply to All)' : 'Support Center';
+
+    if (data.items.length === 0) {
+      els.supportMessagesBox.innerHTML = `<div class="empty-state"><p>No feedback or help requests yet.</p></div>`;
+      return;
+    }
+
+    els.supportMessagesBox.innerHTML = `<div class="support-list">${data.items
+      .map((item) => {
+        const typeBadge =
+          item.type === 'help'
+            ? `<span class="pill pill-upcoming">🛠️ Help Issue</span>`
+            : `<span class="pill pill-mb">⭐ Feedback (${item.rating || 5}/5)</span>`;
+        const statusBadge =
+          item.status === 'Replied'
+            ? `<span class="pill pill-open">Replied</span>`
+            : `<span class="pill pill-closed">Open</span>`;
+        const timeStr = new Date(item.createdAt).toLocaleString('en-IN');
+        const replyBlock = item.adminReply
+          ? `<div class="support-reply-box"><strong>Admin Reply:</strong> ${escapeHtml(item.adminReply)}</div>`
+          : '';
+        const adminReplyBox = data.isAdmin
+          ? `<form class="admin-reply-form" data-reply-id="${escapeHtml(item.id)}">
+               <input type="text" placeholder="Write reply to ${escapeHtml(item.userName)}..." value="${escapeHtml(item.adminReply || '')}" required />
+               <button type="submit" class="btn btn-primary">${item.adminReply ? 'Update Reply' : 'Send Reply'}</button>
+             </form>`
+          : '';
+
+        return `
+          <div class="support-item">
+            <div class="support-item-head">
+              <div>${typeBadge} ${statusBadge}</div>
+              <span class="support-item-meta">${escapeHtml(item.userName)} (${escapeHtml(item.userEmail)}) · ${escapeHtml(timeStr)}</span>
+            </div>
+            <strong style="display:block; margin-bottom:4px;">${escapeHtml(item.subject)}</strong>
+            <p class="detail-text" style="margin-bottom:0;">${escapeHtml(item.message)}</p>
+            ${replyBlock}
+            ${adminReplyBox}
+          </div>
+        `;
+      })
+      .join('')}</div>`;
+
+    els.supportMessagesBox.querySelectorAll('.admin-reply-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = form.dataset.replyId;
+        const input = form.querySelector('input');
+        const reply = input.value.trim();
+        try {
+          const r = await fetch(`/api/support/${encodeURIComponent(id)}/reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ reply }),
+          });
+          const resp = await r.json();
+          if (!r.ok) throw new Error(resp.error || 'Failed to reply');
+          loadSupportItems();
+        } catch (err) {
+          els.supportError.textContent = err.message;
+          els.supportError.classList.remove('hidden');
+        }
+      });
+    });
+  } catch (err) {
+    els.supportMessagesBox.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+els.supportBtn.addEventListener('click', () => {
+  switchSupportTab('feedback');
+  els.supportModal.classList.remove('hidden');
+  loadSupportItems();
+});
+
+els.supportCloseBtn.addEventListener('click', () => els.supportModal.classList.add('hidden'));
+els.supportModal.addEventListener('click', (e) => {
+  if (e.target === els.supportModal) els.supportModal.classList.add('hidden');
+});
+
+document.querySelectorAll('[data-support-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => switchSupportTab(btn.dataset.supportTab));
+});
+
+els.feedbackForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearSupportNotices();
+  try {
+    const res = await fetch('/api/support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({
+        type: 'feedback',
+        rating: els.feedbackRating.value,
+        message: els.feedbackMsg.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
+    els.feedbackMsg.value = '';
+    els.supportSuccess.textContent = 'Thank you! Your feedback has been submitted.';
+    els.supportSuccess.classList.remove('hidden');
+    loadSupportItems();
+  } catch (err) {
+    els.supportError.textContent = err.message;
+    els.supportError.classList.remove('hidden');
+  }
+});
+
+els.helpForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearSupportNotices();
+  try {
+    const res = await fetch('/api/support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({
+        type: 'help',
+        subject: els.helpSubject.value.trim(),
+        message: els.helpMsg.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to submit issue');
+    els.helpSubject.value = '';
+    els.helpMsg.value = '';
+    els.supportSuccess.textContent = 'Your issue has been submitted! We will reply shortly.';
+    els.supportSuccess.classList.remove('hidden');
+    loadSupportItems();
+  } catch (err) {
+    els.supportError.textContent = err.message;
+    els.supportError.classList.remove('hidden');
+  }
+});
 
 // Auto-refresh every 30s for always-live Expected Profit & Subscription (only when logged in)
 setInterval(() => {
