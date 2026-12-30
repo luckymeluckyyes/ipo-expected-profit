@@ -781,6 +781,17 @@ td {
   max-width: 1240px;
   width: 100%;
   margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-help-btn {
+  width: auto !important;
+  margin-bottom: 0 !important;
+  padding: 8px 14px !important;
+  font-size: 0.82rem !important;
 }
 
 .auth-brand-name {

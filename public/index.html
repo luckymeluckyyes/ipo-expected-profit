@@ -17,6 +17,9 @@
         <div class="brand-logo" aria-hidden="true">₹</div>
         <span class="auth-brand-name">IPO Expected Profit</span>
       </div>
+      <button class="auth-pill-btn auth-help-btn" id="authSupportBtn" type="button">
+        <span>💬 Feedback &amp; Help</span>
+      </button>
     </div>
 
     <div class="auth-split">
@@ -334,6 +337,8 @@
     </div>
   </div>
 
+  </div><!-- /#appShell -->
+
   <!-- Feedback & Help Modal -->
   <div class="modal-backdrop hidden" id="supportModal" role="dialog" aria-modal="true" aria-labelledby="supportModalTitle">
     <div class="modal-card modal-wide">
@@ -358,6 +363,16 @@
 
         <!-- Tab 1: Give Feedback -->
         <form id="feedbackForm" class="support-form">
+          <div id="guestFeedbackFields" class="hidden">
+            <div class="field-group">
+              <label for="guestFbName">Your Name</label>
+              <input type="text" id="guestFbName" placeholder="e.g. Rahul Sharma" />
+            </div>
+            <div class="field-group">
+              <label for="guestFbEmail">Your Email (for reply)</label>
+              <input type="email" id="guestFbEmail" placeholder="name@example.com" />
+            </div>
+          </div>
           <div class="field-group">
             <label for="feedbackRating">Your Rating</label>
             <select id="feedbackRating">
@@ -377,6 +392,16 @@
 
         <!-- Tab 2: Help / Report Issue -->
         <form id="helpForm" class="support-form hidden">
+          <div id="guestHelpFields" class="hidden">
+            <div class="field-group">
+              <label for="guestHelpName">Your Name</label>
+              <input type="text" id="guestHelpName" placeholder="e.g. Rahul Sharma" />
+            </div>
+            <div class="field-group">
+              <label for="guestHelpEmail">Your Email (for reply)</label>
+              <input type="email" id="guestHelpEmail" placeholder="name@example.com" />
+            </div>
+          </div>
           <div class="field-group">
             <label for="helpSubject">Issue Subject</label>
             <input type="text" id="helpSubject" placeholder="e.g. IPO data not loading / Login issue" required />
@@ -393,8 +418,6 @@
       </div>
     </div>
   </div>
-
-  </div><!-- /#appShell -->
 
   <script src="app.js"></script>
 </body>

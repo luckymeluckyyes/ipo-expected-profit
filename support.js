@@ -159,49 +159,83 @@ async function replyToSupportItem(id, replyText) {
 }
 
 function registerSupportRoutes(app, requireAuth) {
-  app.get('/api/support', requireAuth, async (req, res) => {
+  app.get('/api/support', async (req, res) => {
     try {
-      const result = await listSupportItems(req.user);
-      res.json(result);
+      // Allow optional guest lookup by email before login, or authenticated user/admin
+      const authHeader = req.headers.authorization || '';
+      if (authHeader.startsWith('Bearer ')) {
+        return requireAuth(req, res, async () => {
+          const result = await listSupportItems(req.user);
+          res.json(result);
+        });
+      }
+      const guestEmail = String(req.query.email || '').trim().toLowerCase();
+      if (!guestEmail) {
+        return res.json({ isAdmin: false, items: [] });
+      }
+      const pool = await ensureSupportTable();
+      if (pool) {
+        const q = await pool.query(
+          'SELECT * FROM support_items WHERE LOWER(user_email) = $1 ORDER BY created_at DESC LIMIT 20',
+          [guestEmail]
+        );
+        return res.json({ isAdmin: false, items: q.rows.map(mapPgRow) });
+      }
+      const all = readSupportFile().filter((i) => String(i.userEmail || '').toLowerCase() === guestEmail);
+      return res.json({ isAdmin: false, items: all });
     } catch (err) {
       res.status(500).json({ error: 'Could not load feedback & help items: ' + err.message });
     }
   });
 
-  app.post('/api/support', requireAuth, async (req, res) => {
-    try {
-      const { type, subject, message, rating } = req.body || {};
-      const cleanType = type === 'help' ? 'help' : 'feedback';
-      const cleanMsg = String(message || '').trim();
-      const cleanSub = String(subject || '').trim();
+  app.post('/api/support', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const handleCreate = async (userObj) => {
+      try {
+        const { type, subject, message, rating, guestName, guestEmail } = req.body || {};
+        const cleanType = type === 'help' ? 'help' : 'feedback';
+        const cleanMsg = String(message || '').trim();
+        const cleanSub = String(subject || '').trim();
 
-      if (cleanType === 'help' && !cleanSub) {
-        return res.status(400).json({ error: 'Please enter a short subject for your issue.' });
+        const finalName = userObj?.name || String(guestName || '').trim();
+        const finalEmail = userObj?.email || userObj?.mobile || String(guestEmail || '').trim().toLowerCase();
+
+        if (!userObj && (!finalName || !finalEmail || !finalEmail.includes('@'))) {
+          return res.status(400).json({ error: 'Please enter your name and valid email so we can reply.' });
+        }
+        if (cleanType === 'help' && !cleanSub) {
+          return res.status(400).json({ error: 'Please enter a short subject for your issue.' });
+        }
+        if (!cleanMsg || cleanMsg.length < 3) {
+          return res.status(400).json({ error: 'Please enter your message (at least 3 characters).' });
+        }
+
+        const item = {
+          id: crypto.randomUUID(),
+          userId: userObj?.id || `guest:${finalEmail}`,
+          userName: finalName || 'Guest User',
+          userEmail: finalEmail,
+          type: cleanType,
+          subject: cleanSub || (cleanType === 'feedback' ? 'User Feedback' : 'Support Request'),
+          message: cleanMsg,
+          rating: cleanType === 'feedback' ? Math.max(1, Math.min(5, parseInt(rating, 10) || 5)) : null,
+          status: 'Open',
+          adminReply: '',
+          repliedAt: null,
+          createdAt: new Date().toISOString(),
+        };
+
+        await createSupportItem(item);
+        res.status(201).json({ item });
+      } catch (err) {
+        res.status(500).json({ error: 'Could not submit: ' + err.message });
       }
-      if (!cleanMsg || cleanMsg.length < 3) {
-        return res.status(400).json({ error: 'Please enter your message (at least 3 characters).' });
-      }
+    };
 
-      const item = {
-        id: crypto.randomUUID(),
-        userId: req.user.id,
-        userName: req.user.name || 'User',
-        userEmail: req.user.email || req.user.mobile || '',
-        type: cleanType,
-        subject: cleanSub || (cleanType === 'feedback' ? 'User Feedback' : 'Support Request'),
-        message: cleanMsg,
-        rating: cleanType === 'feedback' ? Math.max(1, Math.min(5, parseInt(rating, 10) || 5)) : null,
-        status: 'Open',
-        adminReply: '',
-        repliedAt: null,
-        createdAt: new Date().toISOString(),
-      };
-
-      await createSupportItem(item);
-      res.status(201).json({ item });
-    } catch (err) {
-      res.status(500).json({ error: 'Could not submit: ' + err.message });
+    if (authHeader.startsWith('Bearer ')) {
+      return requireAuth(req, res, () => handleCreate(req.user));
     }
+    return handleCreate(null);
   });
 
   app.post('/api/support/:id/reply', requireAuth, async (req, res) => {

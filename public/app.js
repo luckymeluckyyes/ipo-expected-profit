@@ -45,6 +45,7 @@ const els = {
   backToLoginBtn: document.getElementById('backToLoginBtn'),
   detailsSubmitBtn: document.getElementById('detailsSubmitBtn'),
   userBadge: document.getElementById('userBadge'),
+  authSupportBtn: document.getElementById('authSupportBtn'),
   supportBtn: document.getElementById('supportBtn'),
   supportModal: document.getElementById('supportModal'),
   supportCloseBtn: document.getElementById('supportCloseBtn'),
@@ -53,9 +54,15 @@ const els = {
   supportError: document.getElementById('supportError'),
   supportSuccess: document.getElementById('supportSuccess'),
   feedbackForm: document.getElementById('feedbackForm'),
+  guestFeedbackFields: document.getElementById('guestFeedbackFields'),
+  guestFbName: document.getElementById('guestFbName'),
+  guestFbEmail: document.getElementById('guestFbEmail'),
   feedbackRating: document.getElementById('feedbackRating'),
   feedbackMsg: document.getElementById('feedbackMsg'),
   helpForm: document.getElementById('helpForm'),
+  guestHelpFields: document.getElementById('guestHelpFields'),
+  guestHelpName: document.getElementById('guestHelpName'),
+  guestHelpEmail: document.getElementById('guestHelpEmail'),
   helpSubject: document.getElementById('helpSubject'),
   helpMsg: document.getElementById('helpMsg'),
   supportMessagesBox: document.getElementById('supportMessagesBox'),
@@ -1043,7 +1050,11 @@ function switchSupportTab(tab) {
 async function loadSupportItems() {
   els.supportMessagesBox.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Loading messages...</p></div>`;
   try {
-    const res = await fetch('/api/support', { headers: authHeaders(), cache: 'no-store' });
+    const guestEmail = localStorage.getItem('ipo_ep_guest_email') || '';
+    const url = state.token
+      ? '/api/support'
+      : `/api/support?email=${encodeURIComponent(guestEmail)}`;
+    const res = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not load messages');
 
@@ -1117,11 +1128,17 @@ async function loadSupportItems() {
   }
 }
 
-els.supportBtn.addEventListener('click', () => {
+function openSupportModal() {
+  const isGuest = !state.token;
+  els.guestFeedbackFields.classList.toggle('hidden', !isGuest);
+  els.guestHelpFields.classList.toggle('hidden', !isGuest);
   switchSupportTab('feedback');
   els.supportModal.classList.remove('hidden');
   loadSupportItems();
-});
+}
+
+els.supportBtn.addEventListener('click', openSupportModal);
+els.authSupportBtn?.addEventListener('click', openSupportModal);
 
 els.supportCloseBtn.addEventListener('click', () => els.supportModal.classList.add('hidden'));
 els.supportModal.addEventListener('click', (e) => {
@@ -1136,6 +1153,7 @@ els.feedbackForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearSupportNotices();
   try {
+    const guestEmail = els.guestFbEmail.value.trim();
     const res = await fetch('/api/support', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -1143,10 +1161,13 @@ els.feedbackForm.addEventListener('submit', async (e) => {
         type: 'feedback',
         rating: els.feedbackRating.value,
         message: els.feedbackMsg.value.trim(),
+        guestName: els.guestFbName.value.trim(),
+        guestEmail,
       }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
+    if (guestEmail) localStorage.setItem('ipo_ep_guest_email', guestEmail.toLowerCase());
     els.feedbackMsg.value = '';
     els.supportSuccess.textContent = 'Thank you! Your feedback has been submitted.';
     els.supportSuccess.classList.remove('hidden');
@@ -1161,6 +1182,7 @@ els.helpForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearSupportNotices();
   try {
+    const guestEmail = els.guestHelpEmail.value.trim();
     const res = await fetch('/api/support', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -1168,10 +1190,13 @@ els.helpForm.addEventListener('submit', async (e) => {
         type: 'help',
         subject: els.helpSubject.value.trim(),
         message: els.helpMsg.value.trim(),
+        guestName: els.guestHelpName.value.trim(),
+        guestEmail,
       }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to submit issue');
+    if (guestEmail) localStorage.setItem('ipo_ep_guest_email', guestEmail.toLowerCase());
     els.helpSubject.value = '';
     els.helpMsg.value = '';
     els.supportSuccess.textContent = 'Your issue has been submitted! We will reply shortly.';
